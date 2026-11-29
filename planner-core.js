@@ -1,0 +1,418 @@
+/* Lead Content Calendar: planning engine shared by the web page and the command-line tool.
+   Pure functions, no DOM. Loads as a browser global (window.PlannerCore) or as a Node module. */
+(function(root,factory){const api=factory();if(typeof module==="object"&&module.exports)module.exports=api;else root.PlannerCore=api})(typeof self!=="undefined"?self:this,function(){
+"use strict";
+const MONTHS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const TYPES={
+  problem:{label:"Problem",job:"Names the pain so the right person feels seen"},
+  proof:{label:"Proof",job:"Shows real results so they trust you"},
+  process:{label:"Process",job:"Shows how it works so buying feels safe"},
+  objection:{label:"Objection",job:"Answers the doubt that stops them buying"},
+  offer:{label:"Offer",job:"Asks directly for the first step"}
+};
+const TKEYS=Object.keys(TYPES);
+const CHANNELS={
+  instagram:"Instagram",tiktok:"TikTok",facebook:"Facebook",linkedin:"LinkedIn",
+  gbp:"Google profile",youtube:"YouTube Shorts",pinterest:"Pinterest",whatsapp:"WhatsApp"
+};
+const FORMAT_CH={
+  "Short video":["instagram","tiktok","youtube","facebook","linkedin"],
+  "Carousel":["instagram","linkedin","facebook","pinterest"],
+  "Photo post":["instagram","facebook","gbp","pinterest"],
+  "Text post":["linkedin","facebook"],
+  "Story":["instagram","facebook","whatsapp"]
+};
+const FMT_PREF={
+  b2c:{problem:["Short video","Carousel","Photo post","Text post"],proof:["Carousel","Short video","Photo post","Text post"],
+       process:["Short video","Carousel","Photo post","Text post"],objection:["Short video","Carousel","Text post","Photo post"],
+       offer:["Short video","Photo post","Story","Text post"]},
+  b2b:{problem:["Text post","Short video","Carousel","Photo post"],proof:["Carousel","Text post","Short video","Photo post"],
+       process:["Carousel","Short video","Text post","Photo post"],objection:["Text post","Short video","Carousel","Photo post"],
+       offer:["Text post","Short video","Carousel","Photo post"]}
+};
+const LEAD_WEEKS={same:1,days:2,weeks:4,months:8,quarters:12};
+
+const PRESETS={
+  food:{name:"Luca's Pizzeria",what:"Wood-fired pizza, dine-in and delivery",audience:"b2c",scope:"local",location:"Hamburg-Altona",
+    ticket:28,currency:"EUR",freq:"weekly",cycle:"same",
+    ideal:"Families and office workers within 3 km who want a quick, good dinner or lunch and search 'pizza near me'.",
+    offer:"Free tiramisu with your first online order",lead:"First order using the code",dest:"https://example.com/order",
+    prefix:"LUCA",keyword:"MENU",
+    questions:"Do you deliver to my street?\nHow long does delivery take?\nDo you have vegan or gluten-free pizza?\nWhy is wood-fired pizza more expensive?\nCan I book a table for a group?\nDo you do catering for office lunches?\nWhat is your most popular pizza?\nIs the dough made fresh every day?",
+    peaks:[11,5,6],lows:[0,1],events:"02-14 Valentine's Day\n06-14 Summer terrace opening\n12-24 Christmas Eve\n12-31 New Year's Eve",
+    channels:["instagram","tiktok","gbp","whatsapp","facebook"],capacity:7,language:"English"},
+  it:{name:"Northgate IT",what:"Managed IT and cybersecurity for companies with 20 to 200 staff",audience:"b2b",scope:"national",location:"Germany",
+    ticket:36000,currency:"EUR",freq:"once",cycle:"quarters",
+    ideal:"Managing directors and office managers of 20 to 200 person firms with no in-house IT team, worried about downtime and ransomware.",
+    offer:"Free 30-minute IT security check",lead:"Booked security check call",dest:"https://example.com/check",
+    prefix:"NGIT",keyword:"CHECK",
+    questions:"What does managed IT cost per user per month?\nWe already have a freelancer. Why switch?\nHow long does onboarding take?\nWhat happens if we get hit by ransomware?\nDo we need NIS2 compliance?\nHow fast do you respond to outages?\nCan you work with our existing software?\nWhat does a security check actually include?",
+    peaks:[0,8,9],lows:[6,7],events:"01-15 New budgets released\n03-31 End of Q1\n09-15 Budget planning for next year\n10-01 Cybersecurity awareness month",
+    channels:["linkedin"],capacity:3,language:"English"},
+  interior:{name:"Studio Rau",what:"Interior design for homes and small offices",audience:"b2c",scope:"regional",location:"Munich region",
+    ticket:12000,currency:"EUR",freq:"once",cycle:"months",
+    ideal:"Home owners aged 35 to 60 renovating or moving, who want a finished look without managing trades themselves.",
+    offer:"Free 20-minute room consultation by video",lead:"Booked consultation",dest:"https://example.com/consult",
+    prefix:"RAU",keyword:"ROOM",
+    questions:"How much does an interior designer cost?\nCan you work with furniture we already own?\nHow long does a full room take?\nDo you manage the tradespeople?\nWhat if I don't like the design?\nDo you only do full renovations?",
+    peaks:[2,3,8,9],lows:[6,7,11],events:"01-10 New year, new home planning\n09-01 Autumn renovation season",
+    channels:["instagram","pinterest","gbp","facebook"],capacity:4,language:"English"},
+  clinic:{name:"Mova Physio",what:"Physiotherapy and sports recovery",audience:"b2c",scope:"local",location:"Cologne",
+    ticket:90,currency:"EUR",freq:"monthly",cycle:"days",
+    ideal:"Adults 30 to 55 with back, knee or shoulder pain from desk work or sport, who want a fast appointment.",
+    offer:"Free 15-minute pain check",lead:"Booked pain check",dest:"https://example.com/book",
+    prefix:"MOVA",keyword:"PAIN",
+    questions:"Do I need a doctor's referral?\nHow many sessions will I need?\nIs it covered by insurance?\nCan you help with running knee pain?\nWhat happens in the first session?",
+    peaks:[0,3,8],lows:[7,11],events:"01-05 New year fitness\n04-01 Running season starts",
+    channels:["instagram","gbp","facebook"],capacity:4,language:"English"},
+  trades:{name:"Becker Plumbing",what:"Emergency and planned plumbing",audience:"b2c",scope:"local",location:"Leipzig",
+    ticket:450,currency:"EUR",freq:"yearly",cycle:"same",
+    ideal:"Home owners and landlords with a leak, blocked drain or old boiler, searching 'plumber near me' on their phone.",
+    offer:"Fixed-price call-out, no hidden fees",lead:"Call or booked visit",dest:"https://example.com/call",
+    prefix:"BECK",keyword:"FIX",
+    questions:"How much does a call-out cost?\nCan you come today?\nShould I replace or repair my boiler?\nHow do I stop a leak until you arrive?\nDo you work weekends?",
+    peaks:[0,1,10,11],lows:[5,6],events:"10-15 Boiler check season\n12-01 Frozen pipe warnings",
+    channels:["gbp","facebook","instagram"],capacity:3,language:"English"}
+};
+const TYPE_DEFAULTS={
+  food:{what:"Food and drinks",audience:"b2c",scope:"local",ticket:25,freq:"weekly",cycle:"same",channels:["instagram","tiktok","gbp","whatsapp"],peaks:[11,5,6],lows:[0,1],capacity:6,lead:"First order with the code",keyword:"MENU"},
+  retail:{what:"Products",audience:"b2c",scope:"regional",ticket:60,freq:"monthly",cycle:"days",channels:["instagram","tiktok","facebook","gbp"],peaks:[10,11],lows:[0,1],capacity:5,lead:"First purchase with the code",keyword:"SHOP"},
+  clinic:{what:"Treatments and sessions",audience:"b2c",scope:"local",ticket:90,freq:"monthly",cycle:"days",channels:["instagram","gbp","facebook"],peaks:[0,3,8],lows:[7,11],capacity:4,lead:"Booked first appointment",keyword:"BOOK"},
+  trades:{what:"Repairs and installations",audience:"b2c",scope:"local",ticket:450,freq:"yearly",cycle:"same",channels:["gbp","facebook","instagram"],peaks:[0,1,10,11],lows:[5,6],capacity:3,lead:"Call or booked visit",keyword:"FIX"},
+  design:{what:"Design and renovation projects",audience:"b2c",scope:"regional",ticket:12000,freq:"once",cycle:"months",channels:["instagram","pinterest","gbp","facebook"],peaks:[2,3,8,9],lows:[6,7,11],capacity:4,lead:"Booked consultation",keyword:"ROOM"},
+  coach:{what:"Courses and coaching",audience:"b2c",scope:"national",ticket:600,freq:"once",cycle:"weeks",channels:["instagram","youtube","linkedin"],peaks:[0,8],lows:[6,7,11],capacity:4,lead:"Booked intro call",keyword:"START"},
+  agency:{what:"Marketing and consulting services",audience:"b2b",scope:"national",ticket:8000,freq:"once",cycle:"months",channels:["linkedin"],peaks:[0,8,9],lows:[6,7,11],capacity:3,lead:"Booked discovery call",keyword:"AUDIT"},
+  it:{what:"IT and software services",audience:"b2b",scope:"national",ticket:30000,freq:"once",cycle:"quarters",channels:["linkedin"],peaks:[0,8,9],lows:[6,7],capacity:3,lead:"Booked call",keyword:"CHECK"},
+  other:{}
+};
+const PRESET_TYPE={food:"food",it:"it",interior:"design",clinic:"clinic",trades:"trades"};
+const FIELDS=["type","name","what","audience","scope","location","ticket","currency","freq","cycle","ideal","offer","lead","dest","prefix","keyword","questions","facts","events","capacity","start","language"];
+
+function nextMonday(){const d=new Date();d.setHours(0,0,0,0);const add=(8-d.getDay())%7||7;d.setDate(d.getDate()+add);return iso(d)}
+function iso(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function parseISO(s){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||"");if(!m)return null;return new Date(+m[1],+m[2]-1,+m[3])}
+function fmtDay(d){return d.getDate()+" "+MONTHS[d.getMonth()]}
+
+/* ---------- planning engine (pure, deterministic) ---------- */
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+function consideration(p){
+  const t=clamp(Math.log10(Math.max(1,+p.ticket||1)/20)/Math.log10(50000/20),0,1);
+  const cy={same:0,days:.25,weeks:.5,months:.8,quarters:1}[p.cycle]??.5;
+  const fr={weekly:0,monthly:.3,yearly:.7,once:1}[p.freq]??.5;
+  return clamp(.45*t+.35*cy+.2*fr+(p.audience==="b2b"?.1:0),0,1);
+}
+function archetype(c,p){
+  if(c<.35&&(p.freq==="yearly"||p.freq==="once"))return{name:"Urgent need",why:"People buy when something breaks, not when they see a post. Content builds recognition so they pick you when they search."};
+  if(c<.35)return{name:"Fast, frequent purchase",why:"Low price and quick decisions. People act on impulse, so you win by staying visible often and making the offer easy to claim today."};
+  if(c<.65)return{name:"Considered purchase",why:"People compare before they buy. You win with proof and clear answers to their doubts, then a low-risk first step."};
+  return{name:"High-trust, long decision",why:"Big price, few buyers, long decision. Fewer, deeper posts that show expertise. Leads arrive weeks or months after first contact."};
+}
+function channelWeight(ch,p,c){
+  const b2b=p.audience==="b2b",local=p.scope==="local",repeat=p.freq==="weekly"||p.freq==="monthly";
+  switch(ch){
+    case"instagram":return b2b?.3:1;
+    case"tiktok":return b2b?.12:(c<.5?.8:.45);
+    case"facebook":return b2b?.2:(local?.6:.4);
+    case"linkedin":return b2b?1:(c>.6?.25:.05);
+    case"gbp":return p.scope==="national"?.15:.9;
+    case"youtube":return b2b?.3:.35;
+    case"pinterest":return /interior|design|home|wedding|food|bak|cake|decor|garden|fashion/i.test(p.what+" "+p.name)?.5:.08;
+    case"whatsapp":return(!b2b&&repeat)?.55:.08;
+  }return 0;
+}
+const CH_ROLE={
+  instagram:"Main showcase: video and carousels to local buyers",
+  tiktok:"Reach new people with short video",
+  facebook:"Older and local audiences, groups, events",
+  linkedin:"Founder posts that build trust with decision makers",
+  gbp:"Shows up in 'near me' searches. One post a week minimum",
+  youtube:"Repost short videos for search reach",
+  pinterest:"Visual search, long shelf life for ideas",
+  whatsapp:"Bring existing customers back with the weekly offer"
+};
+function baseMix(c){
+  const lo={problem:.15,proof:.25,process:.2,objection:.15,offer:.25}, hi={problem:.3,proof:.25,process:.15,objection:.2,offer:.1};
+  const m={};TKEYS.forEach(k=>m[k]=lo[k]+(hi[k]-lo[k])*c);return m;
+}
+function classify(q){
+  if(/cost|price|expens|cheap|worth|fee|pay|insur|budget|covered|switch|already|why should|guarantee|don't like|what if|preis|teuer|kost|lohnt|warum|halal|garantie|vegan|vegetar|gluten/i.test(q))return"objection";
+  if(/how long|process|steps|first session|what happens|include|onboard|how do you|work with|book|deliver|manage|today|weekend|wie lange|ablauf|abhol|liefer|bestell|bis wann|termin|was sind|wie funktioniert/i.test(q))return"process";
+  return"problem";
+}
+function parseEvents(txt){
+  return (txt||"").split("\n").map(l=>{const m=/^\s*(\d{1,2})-(\d{1,2})\s+(.+)$/.exec(l);return m?{m:+m[1]-1,d:+m[2],label:m[3].trim()}:null}).filter(Boolean);
+}
+function buildPlan(p){
+  const c=consideration(p), b2b=p.audience==="b2b";
+  let rec=Math.max(2,Math.round(6-3.5*c));
+  if((p.freq==="yearly"||p.freq==="once")&&p.cycle==="same")rec=Math.min(rec,3);
+  const cap=clamp(+p.capacity||rec,1,14);
+  const n=Math.min(rec,cap);
+  const mix=baseMix(c);
+  const start=parseISO(p.start)||parseISO(nextMonday());
+  const lead=LEAD_WEEKS[p.cycle]||4;
+  const sel=(p.channels||[]).filter(ch=>CHANNELS[ch]);
+  const chOrder=sel.slice().sort((a,b)=>channelWeight(b,p,c)-channelWeight(a,p,c));
+  const events=parseEvents(p.events);
+  const qs=(p.questions||"").split("\n").map(s=>s.trim()).filter(Boolean);
+  const buckets={problem:[],process:[],objection:[]};qs.forEach(q=>buckets[classify(q)].push(q));
+  const used={problem:0,process:0,objection:0,proof:0,offer:0}, fmtUse={};
+  const credit={};TKEYS.forEach(k=>credit[k]=0);
+  const weeks=[];const monthCount={};
+  const L=lang(p);
+  const ideal=(p.ideal||L.idealFallback).split(/[,.]/)[0].trim();
+  const shortIdeal=ideal.length>70?ideal.slice(0,67)+"…":ideal;
+  for(let i=0;i<52;i++){
+    const d=new Date(start);d.setDate(d.getDate()+7*i);
+    const thu=new Date(d);thu.setDate(thu.getDate()+3);
+    const end=new Date(d);end.setDate(end.getDate()+6);
+    const month=thu.getMonth(), yr=thu.getFullYear(), mk=yr*12+month;
+    const wim=monthCount[mk]=(monthCount[mk]??-1)+1;
+    const peak=(p.peaks||[]).includes(month);
+    let pre=false;
+    if(!peak){for(let k=1;k<=lead;k++){const f=new Date(thu);f.setDate(f.getDate()+7*k);if((p.peaks||[]).includes(f.getMonth())){pre=true;break}}}
+    const low=!peak&&!pre&&(p.lows||[]).includes(month);
+    const season=peak?"peak":pre?"pre":low?"low":"norm";
+    const holiday=(month===11&&thu.getDate()>=21)||(month===0&&thu.getDate()<=3);
+    let count=n;
+    if(peak&&c<.6&&cap>n)count=n+1;
+    if(b2b&&holiday)count=Math.max(1,n-1);
+    // weights for this week
+    const w={...mix};
+    if(peak){w.offer*=1.7;w.proof*=1.1;w.problem*=.8}
+    if(pre){w.proof*=1.3;w.objection*=1.3;w.offer*=1.2}
+    if(low){if(c<.5){w.offer*=1.4}else{w.problem*=1.25;w.process*=1.2;w.offer*=.8}}
+    const arc=[{problem:1.4},{process:1.3,proof:1.3},{objection:1.4},{offer:1.5}][Math.min(wim,3)];
+    Object.entries(arc).forEach(([k,v])=>w[k]*=v);
+    const sum=TKEYS.reduce((s,k)=>s+w[k],0);
+    const types=[];
+    for(let s=0;s<count;s++){
+      TKEYS.forEach(k=>credit[k]+=w[k]/sum);
+      let best=TKEYS[0];TKEYS.forEach(k=>{if(credit[k]>credit[best])best=k});
+      credit[best]-=1;types.push(best);
+    }
+    const evs=events.map(e=>{let ed=new Date(d.getFullYear(),e.m,e.d);if(ed<d)ed=new Date(d.getFullYear()+1,e.m,e.d);return{...e,diff:(ed-d)/864e5}}).filter(e=>e.diff>=0&&e.diff<=13).sort((a,b)=>a.diff-b.diff);
+    const wn=String(i+1).padStart(2,"0");
+    const code=(p.prefix||"LEAD").toUpperCase().replace(/[^A-Z0-9]/g,"")+"-W"+wn;
+    const weekTopics=[];
+    const posts=types.map((t,j)=>{
+      const prefs=FMT_PREF[b2b?"b2b":"b2c"][t].filter(f=>FORMAT_CH[f].some(ch=>sel.includes(ch)));
+      let format=prefs[0]||"Photo post";
+      if(prefs.length>1){fmtUse[t]=(fmtUse[t]||0)+1;format=prefs[fmtUse[t]%3===0?1:0]}
+      const supported=chOrder.filter(ch=>FORMAT_CH[format].includes(ch));
+      const primary=supported[0]||chOrder[0]||"instagram";
+      const also=supported.slice(1,4);
+      let topic;
+      if(t==="proof"){const list=(c<.5?L.proofFast:L.proofSlow);topic=list[used.proof%list.length](p);used.proof++}
+      else if(t==="offer"){const o=p.offer||L.theOffer;const ang=L.offerAngles[used.offer%L.offerAngles.length];used.offer++;
+        topic=(evs.length&&!weekTopics.some(x=>x.startsWith(evs[0].label))?evs[0].label+": "+o:ang(o));
+        if(weekTopics.includes(topic))topic=L.offerAngles[used.offer++%L.offerAngles.length](o)}
+      else{const b=buckets[t].length?buckets[t]:qs;if(b.length){
+        for(let k=0;k<b.length;k++){topic=b[used[t]%b.length];used[t]++;if(!weekTopics.includes(topic))break}
+      }else topic=L.generic[t](p)}
+      weekTopics.push(topic);
+      const hook=L.hook[t](topic,p,shortIdeal);
+      const ctaStyle=c<.4?"code":(j%2?"keyword":"link");
+      const cta=L.cta[ctaStyle](code,(p.keyword||"INFO").toUpperCase(),p.offer||L.theOffer);
+      const pid="W"+wn+"-"+(j+1);
+      const utm=p.dest?p.dest+(p.dest.includes("?")?"&":"?")+"utm_source="+primary+"&utm_medium=social&utm_campaign="+code.toLowerCase()+"&utm_content="+pid.toLowerCase()+"-"+t:"";
+      return{id:pid,type:t,format,primary,also,topic,hook,cta,code,utm};
+    });
+    // Google profile: weekly, attach to the offer or proof post if it is selected but unused this week
+    if(sel.includes("gbp")&&!posts.some(x=>x.primary==="gbp"||x.also.includes("gbp"))){
+      const tgt=posts.find(x=>x.type==="offer")||posts.find(x=>x.type==="proof")||posts[0];
+      if(tgt)tgt.also.push("gbp");
+    }
+    if(sel.includes("whatsapp")&&!b2b){const o=posts.find(x=>x.type==="offer");if(o&&!o.also.includes("whatsapp")&&o.primary!=="whatsapp")o.also.push("whatsapp")}
+    weeks.push({i,wn,start:d,end,month,mk,wim,season,count,posts,code,events:evs});
+  }
+  // month themes
+  const months=[];const seen={};
+  weeks.forEach(wk=>{if(seen[wk.mk]==null){seen[wk.mk]=months.length;months.push({mk:wk.mk,month:wk.month,weeks:[]})}months[seen[wk.mk]].weeks.push(wk)});
+  let qi=0;
+  months.forEach(m=>{
+    const s=m.weeks[0].season;const ev=events.find(e=>e.m===m.month);
+    if(ev)m.theme=ev.label;
+    else if(s==="peak")m.theme=L.theme.peak;
+    else if(s==="pre")m.theme=L.theme.pre;
+    else if(s==="low")m.theme=c<.5?L.theme.lowFast:L.theme.lowSlow;
+    else if(qs.length){m.theme=L.theme.answering+qs[qi++%qs.length]}
+    else m.theme=L.theme.why+(p.name||"us");
+  });
+  const totals={};TKEYS.forEach(k=>totals[k]=0);weeks.forEach(w=>w.posts.forEach(x=>totals[x.type]++));
+  const total=weeks.reduce((s,w)=>s+w.count,0);
+  return{c,rec,cap,n,mix,weeks,months,totals,total,chOrder,arch:archetype(c,p)};
+}
+const LANG={
+  en:{idealFallback:"your ideal customer",theOffer:"the offer",
+    offerAngles:[o=>o,o=>"First time here? "+o,o=>"Tonight's reason to try us: "+o,o=>o+": how to claim it"],
+    generic:{problem:p=>"The most common mistake people make before buying "+(p.what||"this"),process:p=>"What happens step by step when you work with "+(p.name||"us"),objection:p=>"Is "+(p.what||"it")+" worth the price?"},
+    proofFast:[p=>"A real customer review, shown on screen",p=>"Close-up of the bestseller",p=>"How it's made, start to finish",p=>"A customer's first bite or reaction"],
+    proofSlow:[p=>"A client result: the problem, what we did, the outcome",p=>"Before and after",p=>"A real review and the story behind it",p=>"What a client said after working with us"],
+    hook:{problem:(t,p,i)=>"If you're "+lowerFirst(i)+", this is for you: "+t,proof:(t)=>t,process:(t)=>"“"+t+"” Here's exactly how it works.",objection:(t)=>"“"+t+"” The honest answer.",offer:(t,p)=>(p.scope==="local"&&p.location?p.location+": ":"")+t},
+    cta:{code:(c,k,o)=>"Use code "+c+" for: "+o,keyword:(c,k,o)=>"Comment “"+k+"” and we send you: "+o,link:(c,k,o)=>"Link in bio for: "+o+". Mention "+c},
+    theme:{peak:"Busy season: push the offer hard",pre:"Build trust before the busy season",lowFast:"Quiet month: bring regulars back",lowSlow:"Quiet month: fill next quarter's pipeline",answering:"Answering: ",why:"Why customers choose "}},
+  de:{idealFallback:"deine Wunschkunden",theOffer:"das Angebot",
+    offerAngles:[o=>o,o=>"Zum ersten Mal hier? "+o,o=>"Heute ein Grund, uns zu testen: "+o,o=>o+": so löst du es ein"],
+    generic:{problem:p=>"Der häufigste Fehler vor dem Kauf von "+(p.what||"diesem Produkt"),process:p=>"So läuft es Schritt für Schritt bei "+(p.name||"uns"),objection:p=>"Lohnt sich "+(p.what||"das")+" für den Preis?"},
+    proofFast:[p=>"Echte Kundenbewertung im Bild",p=>"Der Bestseller in Nahaufnahme",p=>"So wird es gemacht, von Anfang bis Ende",p=>"Erster Bissen: echte Reaktion eines Kunden"],
+    proofSlow:[p=>"Kundenergebnis: Problem, Lösung, Ergebnis",p=>"Vorher und nachher",p=>"Echte Bewertung und die Geschichte dahinter",p=>"Was ein Kunde nach der Zusammenarbeit sagt"],
+    hook:{problem:(t,p,i)=>"Für alle, die das kennen: "+t,proof:(t)=>t,process:(t)=>"„"+t+"“ So läuft es ab.",objection:(t)=>"„"+t+"“ Die ehrliche Antwort.",offer:(t,p)=>(p.scope==="local"&&p.location?p.location+": ":"")+t},
+    cta:{code:(c,k,o)=>"Mit dem Code "+c+": "+o,keyword:(c,k,o)=>"Kommentiere „"+k+"“ und wir schicken dir: "+o,link:(c,k,o)=>"Link in Bio: "+o+". Code "+c+" angeben"},
+    theme:{peak:"Hochsaison: Angebot voll pushen",pre:"Vertrauen aufbauen vor der Hochsaison",lowFast:"Ruhiger Monat: Stammkunden zurückholen",lowSlow:"Ruhiger Monat: Anfragen fürs nächste Quartal sammeln",answering:"Wir beantworten: ",why:"Warum Kunden sich für uns entscheiden: "}}
+};
+function lang(p){return /^(de|deutsch|german)/i.test((p.language||"").trim())?LANG.de:LANG.en}
+function lowerFirst(s){return s?s[0].toLowerCase()+s.slice(1):s}
+
+function flags(plan,p){
+  const f=[];
+  if(plan.cap<plan.rec)f.push("You can make "+plan.cap+" posts a week, the recommendation is "+plan.rec+". The plan uses "+plan.cap+". Posting steadily at a lower number beats starting high and stopping in month two.");
+  if(plan.cap>plan.rec+1)f.push("You said you can make "+plan.cap+" posts a week. For this business "+plan.rec+" is enough. Put the spare time into replying to DMs and following up leads. That converts better than more posts.");
+  if(plan.c>=.65)f.push("Long decisions: content alone rarely closes this kind of sale. Expect the first booked calls from content after about 8 to 12 weeks. Message people who comment or view your profile, and measure booked calls per month, not per post.");
+  if(plan.c<.5&&(p.freq==="weekly"||p.freq==="monthly"))f.push("Low ticket, frequent buyers: one new customer is worth little unless they come back. Track how many code users order a second time, and use WhatsApp or a stamp card to bring them back.");
+  if(p.cycle==="same"&&(p.freq==="yearly"||p.freq==="once"))f.push("Urgent, rare purchase: nobody follows this kind of business until they need it, then they search. Your Google profile, reviews and a fast phone answer will bring more customers than posts. Keep posting light and focused on proof and trust.");
+  if(!p.dest)f.push("No lead link yet. Without it nothing in this plan can be measured. Add a booking, order or WhatsApp link.");
+  if(((p.questions||"").split("\n").filter(s=>s.trim()).length)<5)f.push("Fewer than 5 real customer questions. Topics will be generic. Collect questions from DMs, emails, calls and reviews.");
+  if(!p.offer)f.push("No entry offer. Posts need one small, risk-free next step, or they get likes and no leads.");
+  (p.channels||[]).forEach(ch=>{if(channelWeight(ch,p,plan.c)<.2)f.push(CHANNELS[ch]+" rarely brings customers for this type of business. Consider dropping it and putting that effort into your main channel.")});
+  if(!(p.channels||[]).length)f.push("No channels chosen. Click 'Use recommended channels'.");
+  if(p.scope!=="national"&&!(p.channels||[]).includes("gbp"))f.push("You serve a local area but haven't selected Google profile. For 'near me' searches it is often the first thing buyers see.");
+  return f;
+}
+
+const CYCLE_LABEL={same:"same day",days:"a few days",weeks:"a few weeks",months:"1 to 3 months",quarters:"3 months or more"};
+function briefsFor(p,weeks){
+  return weeks.flatMap(w=>w.posts.map(x=>({id:x.id,week:w.wn,dates:fmtDay(w.start)+"-"+fmtDay(w.end),season:w.season,event:w.events.map(e=>e.label).join(", ")||undefined,
+    type:x.type,type_job:TYPES[x.type].job,format:x.format,channel:CHANNELS[x.primary],topic:x.topic,cta:x.cta,code:x.code})));
+}
+function promptFor(p,weeks){
+  const briefs=briefsFor(p,weeks);
+  return [
+"You write social media posts for a real business. The only goal is leads and paying customers, not likes or views.",
+"",
+"BUSINESS",
+"Name: "+p.name,"Sells: "+p.what,"Sells to: "+(p.audience==="b2b"?"businesses":"consumers")+", area: "+p.scope+(p.location?" ("+p.location+")":""),
+"Average sale: "+p.ticket+" "+p.currency+". Time to decide: "+(CYCLE_LABEL[p.cycle]||p.cycle)+".",
+"Ideal customer: "+p.ideal,"Entry offer: "+p.offer,"A lead is: "+p.lead,
+"",
+"CONFIRMED FACTS (the only facts you may state)",
+(p.facts||"").trim()||"(none given)",
+"",
+"RULES",
+"- Write in "+(p.language||"English")+". Plain, spoken words. No hype words, no emojis except at most one, at most 3 hashtags in the caption.",
+"- The first line is the hook: under 12 words, about the customer's situation, not about the business. Vary the hooks: at most 2 hooks in this batch may be questions. Use a scene, a bold statement or a surprising detail instead.",
+"- Build each post around its topic and event. Use only the facts this post needs, at most two. Do not repeat opening hours, prices, phone number or address in every post.",
+"- One idea per post. Speak to the ideal customer as 'you' (informal 'du' in German).",
+"- Use the call to action from 'cta' once at the end of the script and once in the caption, phrased naturally in the post language, not copied word for word. Keep the code or keyword exactly as written.",
+"- Send people only to 'Link in Bio' (the business's own site) or to call. Never tell them to order through a delivery platform or marketplace: codes can't be tracked there.",
+"- Write correct, natural grammar in the post language.",
+"- Only state facts from CONFIRMED FACTS. Never invent prices, numbers, times, delivery areas, ingredients, certifications (such as halal or vegan), awards, client names or reviews. Where any other fact, review or photo is needed, write a placeholder in [square brackets] for the business to fill in.",
+"- No links in the script or caption except the words 'Link in Bio'. Never use short links.",
+"- Short video: 20 to 45 seconds. Write spoken lines, each with a [shot] note in brackets. Add on-screen text for the first 2 seconds.",
+"- Carousel: 5 to 8 slides, written as 'Slide 1: ...'.",
+"- Text post: 120 to 220 words, short paragraphs.",
+"- Photo post or Story: what to photograph in [brackets], then 40 to 90 words of text.",
+"",
+"POSTS TO WRITE",
+JSON.stringify(briefs,null,1),
+"",
+'Return only a JSON array with one object per post, in the same order: {"id": string, "hook": string, "script": string, "caption": string}. No text before or after the JSON.'
+  ].join("\n");
+}
+
+/* ---------- parsing and checks (shared by the page and the CLI) ---------- */
+function parseScripts(text){
+  if(Array.isArray(text))return text;
+  const t=String(text||"").trim();
+  const a=t.indexOf("["),b=t.lastIndexOf("]");
+  if(a<0||b<a)throw new Error("No JSON array in the model's answer");
+  const arr=JSON.parse(t.slice(a,b+1));
+  if(!Array.isArray(arr))throw new Error("Answer is not a JSON array");
+  return arr.map(o=>({id:String(o.id||""),hook:String(o.hook||""),script:String(o.script||""),caption:String(o.caption||"")}));
+}
+const DE_WORDS=/(^|[^\p{L}])(und|der|die|das|du|dich|dein|deine|mit|für|nicht|ist|bei|wir|uns|zu|auf|noch|jetzt|heute)(?=[^\p{L}]|$)/giu;
+const EN_WORDS=/(^|[^\p{L}])(and|the|you|your|with|for|not|is|we|us|to|on|now|today|this|that)(?=[^\p{L}]|$)/giu;
+function wc(s){return (String(s||"").match(/\S+/g)||[]).length}
+function verifyScripts(p,plan,weekNums,scripts){
+  const posts=plan.weeks.filter(w=>weekNums.includes(+w.wn)).flatMap(w=>w.posts);
+  const byId=Object.fromEntries(scripts.map(s=>[s.id,s]));
+  const facts=(p.facts||"")+" "+(p.offer||"")+" "+(p.location||"")+" "+(p.name||"");
+  const norm=n=>n.replace(",",".").replace(/\.0+$/,"");
+  const factNums=new Set((facts.match(/\d+(?:[.,]\d+)?/g)||[]).map(norm));
+  const wantDe=lang(p)===LANG.de;
+  const out=[];const hooks={};
+  const add=(id,severity,check,detail)=>out.push({id,severity,check,detail});
+  posts.forEach(x=>{
+    const s=byId[x.id];
+    if(!s){add(x.id,"error","missing","No script returned for this post");return}
+    const all=[s.hook,s.script,s.caption].join("\n");
+    const key=(p.keyword||"").toUpperCase();
+    const needs=x.cta.includes(x.code)?x.code:(key&&x.cta.toUpperCase().includes(key)?key:x.code);
+    if(!all.includes(needs))add(x.id,"error","cta","Tracking code or keyword '"+needs+"' is missing");
+    if(wc(s.hook)>12)add(x.id,"warn","hook-length","Hook has "+wc(s.hook)+" words (max 12)");
+    if(hooks[s.hook])add(x.id,"warn","duplicate-hook","Same hook as "+hooks[s.hook]);hooks[s.hook]=x.id;
+    const tags=(String(s.caption||"").match(/#[\p{L}\d_]+/gu)||[]).length;if(tags>3)add(x.id,"warn","hashtags",tags+" hashtags (max 3)");
+    const urls=all.match(/https?:\/\/\S+|\b(bit\.ly|tinyurl\.com|t\.co|goo\.gl)\/\S+/gi)||[];
+    urls.forEach(u=>{if(!p.dest||!u.startsWith(p.dest.replace(/\/$/,"")))add(x.id,"error","link","Link is not on the business's own site, or is a short link: "+u)});
+    const outside=all.replace(/\[[^\]]*\]/g," ").split(x.code).join(" ").replace(/\(?\d+\s*[-–]\s*\d+\s*(sek\w*|sec\w*|s)\b\)?/gi," ").replace(/\b(slide|folie)\s*\d+/gi," ");
+    const nums=(outside.match(/\d+(?:[.,]\d+)?/g)||[]).map(norm).filter(n=>!factNums.has(n)&&!/^[1-9]$/.test(n));
+    if(nums.length)add(x.id,"warn","unconfirmed-number","Numbers not in the confirmed facts: "+[...new Set(nums)].join(", ")+". Check they are true.");
+    if(/halal/i.test(outside)&&!/halal/i.test(p.facts||""))add(x.id,"warn","unconfirmed-claim","States something about halal, which is not a confirmed fact");
+    if(/vegan/i.test(outside)&&!/vegan/i.test(p.facts||""))add(x.id,"warn","unconfirmed-claim","States something about vegan, which is not a confirmed fact");
+    const de=(all.match(DE_WORDS)||[]).length,en=(all.match(EN_WORDS)||[]).length;
+    if(wantDe&&en>de)add(x.id,"error","language","Looks like English, expected "+p.language);
+    if(!wantDe&&de>en)add(x.id,"error","language","Looks like German, expected "+(p.language||"English"));
+    const w=wc(s.script);
+    const spoken=wc(String(s.script).replace(/\[[^\]]*\]/g," ").replace(/^.*(on-screen|einblendung|text auf dem bildschirm).*$/gim," "));
+    if(x.format==="Text post"&&(w<100||w>260))add(x.id,"warn","length","Text post has "+w+" words (aim 120 to 220)");
+    if(x.format==="Carousel"&&!/(slide|folie)\s*\d/i.test(s.script))add(x.id,"warn","format","Carousel without numbered slides");
+    if(x.format==="Short video"&&!/\[[^\]]+\]/.test(s.script))add(x.id,"warn","format","Video script has no [shot] notes");
+    if(x.format==="Short video"&&(spoken<35||spoken>120))add(x.id,"warn","length","Video has "+spoken+" spoken words. 20 to 45 seconds is about 50 to 110 words.");
+    const ph=(all.match(/\[[^\]]*\]/g)||[]).filter(b=>!/shot|szene|bild|foto|photo|clip|kamera|camera|slide|folie|on-screen|einblendung|text|close|nahaufnahme|schnitt/i.test(b));
+    if(ph.length)add(x.id,"info","placeholders",ph.length+" placeholder(s) to fill in: "+ph.slice(0,3).join(" "));
+  });
+  scripts.forEach(s=>{if(!posts.some(x=>x.id===s.id))add(s.id,"warn","unknown-id","Script for a post that is not in the plan")});
+  const got=posts.map(x=>byId[x.id]).filter(Boolean);
+  if(got.length>=4){
+    const qh=got.filter(s=>/\?\s*$/.test(s.hook.trim())).length;
+    if(qh/got.length>.4)add("batch","warn","hook-variety",qh+" of "+got.length+" hooks are questions. Feeds full of question hooks look the same.");
+    const factBits=(p.facts||"").split("\n").flatMap(l=>(l.match(/\d+(?:[.,]\d+)?\s*(€|uhr|eur)|\b0\d[\d ]{5,}\b/gi)||[]));
+    [...new Set(factBits.map(b=>b.trim()))].forEach(b=>{const n=got.filter(s=>[s.script,s.caption].join(" ").includes(b)).length;
+      if(n/got.length>.35)add("batch","warn","repeated-fact","'"+b+"' appears in "+n+" of "+got.length+" posts. Repeating the same facts makes every post read like the same ad.")});
+    const firsts={};got.forEach(s=>{const k=s.script.replace(/\[[^\]]*\]/g,"").replace(/^.*(on-screen|einblendung).*$/gim,"").trim().toLowerCase().slice(0,40);(firsts[k]=firsts[k]||[]).push(s.id)});
+  }
+  got.forEach(s=>{if(/\b(wolt|lieferando|uber ?eats|deliveroo|just ?eat)\b/i.test(s.script+" "+s.caption))add(s.id,"warn","platform","Sends people to a delivery platform, where the tracking code can't be used")});
+  return out;
+}
+function verifyPlan(p,plan){
+  const out=[];const add=(where,severity,check,detail)=>out.push({where,severity,check,detail});
+  const codes=new Set();
+  plan.weeks.forEach(w=>{
+    if(codes.has(w.code))add("W"+w.wn,"error","code","Duplicate tracking code "+w.code);codes.add(w.code);
+    const topics=w.posts.map(x=>x.topic);const dup=topics.filter((t,i)=>topics.indexOf(t)!==i);
+    if(dup.length)add("W"+w.wn,"warn","duplicate-topic","Same topic twice in one week: "+dup[0]);
+    if(!w.posts.some(x=>x.type==="offer")&&w.count>=3)add("W"+w.wn,"info","no-offer","No offer post this week");
+    w.posts.forEach(x=>{if(x.utm&&p.dest&&!x.utm.startsWith(p.dest))add(x.id,"error","link","Link not on own site")});
+  });
+  if(!p.dest)add("profile","error","link","No lead link, so nothing can be tracked");
+  if(!(p.facts||"").trim())add("profile","warn","facts","No confirmed facts given. Scripts will be full of [placeholders].");
+  if(/\b(wolt|lieferando|uber ?eats|deliveroo|just ?eat)\b/i.test((p.facts||"")+" "+(p.what||"")))add("profile","warn","platform","The business also sells through a delivery platform. Codes can't be redeemed there, so leads from those orders won't be counted. Decide how the offer is redeemed before posting.");
+  const qn=(p.questions||"").split("\n").filter(x=>x.trim()).length;const qPosts=plan.weeks.slice(0,12).flatMap(w=>w.posts).filter(x=>["problem","process","objection"].includes(x.type)).length;
+  if(qn&&qPosts/qn>2)add("profile","warn","topics","Only "+qn+" customer questions for "+qPosts+" question-based posts in 12 weeks. Each question gets reused about "+Math.round(qPosts/qn)+" times. Add more real questions.");
+  return out;
+}
+
+
+function planToJSON(p,plan){
+  return {profile:p,summary:{postsPerWeek:plan.n,recommended:plan.rec,capacity:plan.cap,postsInYear:plan.total,consideration:+plan.c.toFixed(2),
+    archetype:plan.arch.name,why:plan.arch.why,mix:Object.fromEntries(TKEYS.map(k=>[k,plan.total?+(plan.totals[k]/plan.total).toFixed(2):0])),
+    channels:plan.chOrder.map((ch,i)=>({channel:CHANNELS[ch],role:CH_ROLE[ch],main:i===0}))},
+    flags:flags(plan,p),
+    months:plan.months.map(m=>({month:MONTHS[m.month]+" "+Math.floor(m.mk/12),theme:m.theme,weeks:m.weeks.map(w=>w.wn)})),
+    weeks:plan.weeks.map(w=>({week:w.wn,start:iso(w.start),end:iso(w.end),season:w.season,events:w.events.map(e=>e.label),code:w.code,
+      posts:w.posts.map(x=>({id:x.id,type:x.type,format:x.format,channel:CHANNELS[x.primary],alsoPostTo:x.also.map(c=>CHANNELS[c]),topic:x.topic,hookIdea:x.hook,cta:x.cta,code:x.code,link:x.utm}))}))};
+}
+return {MONTHS,TYPES,TKEYS,CHANNELS,PRESETS,TYPE_DEFAULTS,PRESET_TYPE,FIELDS,CH_ROLE,
+  nextMonday,iso,parseISO,fmtDay,clamp,consideration,archetype,channelWeight,buildPlan,flags,
+  promptFor,briefsFor,parseScripts,verifyScripts,verifyPlan,planToJSON,lang};
+});

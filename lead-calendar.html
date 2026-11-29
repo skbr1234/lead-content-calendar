@@ -1,0 +1,602 @@
+<title>Lead Content Calendar</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a working tool. Business profile on the left, the year plan on the right; stacks on phones. */
+:root{
+  --bg:#f3f4f1; --panel:#ffffff; --ink:#1b2220; --muted:#5d6763; --line:#dfe3de; --soft:#eaede8;
+  --accent:#2a46c9; --accent-ink:#ffffff; --warn:#a85a00; --warn-bg:#fff3e0;
+  --t-problem:#c23a5b; --t-proof:#1f8a55; --t-process:#2f6fc0; --t-objection:#b07400; --t-offer:#7a3fc2;
+  --peak:#e0662f; --pre:#e9a96f; --low:#9fb3c8; --norm:#c9cfc8;
+  --f-display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",ui-sans-serif,system-ui,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#131817; --panel:#1b2120; --ink:#e7ece9; --muted:#9aa5a0; --line:#2c3533; --soft:#232b29;
+  --accent:#8ea2ff; --accent-ink:#0d1330; --warn:#f2b45c; --warn-bg:#2d2414;
+  --t-problem:#ff7f9c; --t-proof:#5fd394; --t-process:#7ab2ff; --t-objection:#f0bf55; --t-offer:#c49bff;
+  --peak:#ff8a52; --pre:#c98a50; --low:#5f7a96; --norm:#3d4744; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#131817; --panel:#1b2120; --ink:#e7ece9; --muted:#9aa5a0; --line:#2c3533; --soft:#232b29;
+  --accent:#8ea2ff; --accent-ink:#0d1330; --warn:#f2b45c; --warn-bg:#2d2414;
+  --t-problem:#ff7f9c; --t-proof:#5fd394; --t-process:#7ab2ff; --t-objection:#f0bf55; --t-offer:#c49bff;
+  --peak:#ff8a52; --pre:#c98a50; --low:#5f7a96; --norm:#3d4744; color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.5;margin:0}
+.wrap{max-width:1380px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 60px}
+header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:18px}
+h1{font-family:var(--f-display);font-weight:700;font-size:clamp(26px,3.4vw,38px);line-height:1.05;margin:0;letter-spacing:-.01em;text-wrap:balance}
+.sub{color:var(--muted);margin:6px 0 0;max-width:62ch}
+h2{font-family:var(--f-display);font-weight:700;font-size:19px;margin:0 0 10px;text-wrap:balance}
+h3{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 8px;font-weight:600}
+.grid{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+aside.panel{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);max-height:calc(100vh - 24px);overflow:auto}
+@media (max-width:900px){aside.panel{position:static;max-height:none}}
+main{display:flex;flex-direction:column;gap:20px;min-width:0}
+form{display:flex;flex-direction:column;gap:12px}
+fieldset{border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:10px}
+fieldset+fieldset{border-top:1px solid var(--line);padding-top:14px}
+legend{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600;margin-bottom:8px;padding:0}
+label{display:flex;flex-direction:column;gap:4px;font-weight:500;font-size:13px}
+label small,.hint{font-weight:400;color:var(--muted);font-size:12px}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px;width:100%;min-width:0}
+textarea{resize:vertical;min-height:64px}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,.wk:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip-in{position:relative}
+.chip-in input{position:absolute;opacity:0;pointer-events:none}
+.chip-in span{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer;background:var(--bg);user-select:none}
+.chip-in input:checked+span{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.chip-in input:focus-visible+span{outline:2px solid var(--accent);outline-offset:1px}
+button{font:inherit;font-weight:500;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:7px 12px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+button:disabled{opacity:.55;cursor:default}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.step{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:11px;font-weight:600;margin-right:7px;vertical-align:1px}
+.quick{display:flex;flex-direction:column;gap:8px;background:var(--soft);border-radius:8px;padding:12px;margin-bottom:4px}
+.quick .status:empty{display:none}
+.quick .status{margin:0}
+details.more{border-top:1px solid var(--line);padding-top:12px}
+details.more[open]>summary{margin-bottom:12px}
+details.more fieldset+fieldset{margin-top:14px}
+.wizard{max-width:660px;margin:12px auto 0;display:flex;flex-direction:column;gap:18px}
+.wz-top{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:13px;color:var(--muted)}
+.wz-bar{height:6px;background:var(--soft);border-radius:3px;overflow:hidden}
+.wz-bar i{display:block;height:100%;background:var(--accent);transition:width .25s}
+.wz-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:clamp(18px,4vw,32px);display:flex;flex-direction:column;gap:14px}
+.wz-q{font-family:var(--f-display);font-size:clamp(22px,3.2vw,30px);line-height:1.15;font-weight:700;margin:0;text-wrap:balance}
+.wz-help{color:var(--muted);margin:0;max-width:60ch}
+.wz-card input,.wz-card textarea,.wz-card select{font-size:16px;padding:10px 12px}
+.wz-opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
+.wz-opt{text-align:left;padding:12px 14px;border-radius:8px;background:var(--bg);font-size:14px;line-height:1.3}
+.wz-opt[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.wz-sugg{display:flex;flex-wrap:wrap;gap:6px}
+.wz-sugg button{font-size:12px;padding:4px 10px;border-radius:999px}
+.wz-nav{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.wz-nav .right{display:flex;gap:8px;margin-left:auto}
+.wz-alt{border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:8px}
+.wz-alt summary{color:var(--accent)}
+.linkbtn{background:none;border:0;color:var(--accent);padding:0;text-decoration:underline;cursor:pointer;font:inherit}
+.example-tag{display:inline-block;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--warn);background:var(--warn-bg);border-radius:4px;padding:2px 7px}
+/* strategy */
+.strategy{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+.big{font-family:var(--f-display);font-size:34px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.big small{font-family:var(--f-body);font-size:13px;font-weight:400;color:var(--muted)}
+.archetype{font-weight:600;margin:4px 0 2px}
+.mixbar{display:flex;height:12px;border-radius:3px;overflow:hidden;margin:4px 0 8px}
+.legend{display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px;font-size:12px;align-items:center}
+.dot{width:9px;height:9px;border-radius:2px;display:inline-block}
+.num{font-variant-numeric:tabular-nums;font-family:var(--f-mono);font-size:12px}
+.chlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.chlist li{display:grid;grid-template-columns:90px 1fr;gap:8px;font-size:13px}
+.chlist b{font-weight:600}
+.flags{list-style:none;margin:14px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.flags li{background:var(--warn-bg);color:var(--ink);border-left:3px solid var(--warn);padding:7px 10px;border-radius:0 6px 6px 0;font-size:13px}
+/* year strip */
+.year{overflow-x:auto;padding-bottom:4px}
+.yearin{display:grid;grid-template-columns:repeat(52,minmax(11px,1fr));gap:3px;align-items:end;min-width:620px;height:86px}
+.wk{background:var(--norm);border-radius:2px 2px 0 0;cursor:pointer;border:0;padding:0;min-height:8px}
+.wk.peak{background:var(--peak)} .wk.pre{background:var(--pre)} .wk.low{background:var(--low)}
+.wk.sel{outline:2px solid var(--ink);outline-offset:1px}
+.mlabels{display:grid;grid-template-columns:repeat(52,minmax(11px,1fr));gap:3px;min-width:620px;font-size:11px;color:var(--muted);margin-top:4px}
+.keys{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted);margin-top:8px}
+/* months */
+.mtabs{display:flex;gap:4px;overflow-x:auto;padding-bottom:6px;margin-bottom:12px}
+.mtabs button{flex:0 0 auto;padding:6px 10px;font-size:13px}
+.mtabs button[aria-selected="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.mhead{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:12px}
+.theme{font-family:var(--f-display);font-size:22px;font-weight:700}
+.week{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+.whead{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:baseline;margin-bottom:10px}
+.whead .wn{font-family:var(--f-mono);font-weight:500}
+.pill{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;padding:2px 7px;border-radius:4px;background:var(--soft);color:var(--muted)}
+.pill.peak{background:var(--peak);color:#fff} .pill.pre{background:var(--pre);color:#1b1b1b} .pill.low{background:var(--low);color:#10202e}
+.posts{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
+.post{border:1px solid var(--line);border-left:4px solid var(--tc);border-radius:6px;padding:10px 12px;background:var(--bg);display:flex;flex-direction:column;gap:6px;min-width:0}
+.ptop{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.ptype{font-weight:600;color:var(--tc);font-size:12px;text-transform:uppercase;letter-spacing:.06em}
+.pfmt{font-size:12px;color:var(--muted);text-align:right}
+.ptopic{font-weight:600}
+.phook{font-style:italic;color:var(--muted)}
+.pcta{font-size:12.5px;border-top:1px dashed var(--line);padding-top:6px}
+.code{font-family:var(--f-mono);font-size:12px;background:var(--soft);padding:1px 5px;border-radius:3px;word-break:break-all}
+.script{white-space:pre-wrap;font-size:13px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 10px;overflow-wrap:anywhere}
+.script b{display:block;margin-bottom:4px}
+.status{font-size:12px;color:var(--muted)}
+.err{color:var(--t-problem)}
+details summary{cursor:pointer;font-weight:500}
+.prompt{white-space:pre-wrap;font-family:var(--f-mono);font-size:11.5px;max-height:220px;overflow:auto;background:var(--soft);padding:8px;border-radius:6px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Lead Content Calendar</h1>
+      <p class="sub">A 52-week posting plan built from how your customers buy. Every post moves someone one step toward your entry offer and carries a code or link, so you can count leads instead of likes.</p>
+    </div>
+    <div class="btns">
+      <button type="button" id="redoBtn" hidden>Answer the questions again</button>
+      <button type="button" id="exportBtn">Export CSV</button>
+    </div>
+  </header>
+
+  <section class="wizard" id="wizard" aria-live="polite" hidden>
+    <div class="wz-top"><span id="wzCount"></span><button type="button" class="linkbtn" id="wzExample">See an example plan first</button></div>
+    <div class="wz-bar" aria-hidden="true"><i id="wzBar"></i></div>
+    <form class="wz-card" id="wzCard" autocomplete="off" novalidate></form>
+  </section>
+
+  <div class="grid" id="mainGrid">
+    <aside class="panel" aria-label="Business profile">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
+        <h2 style="margin:0">Your answers</h2>
+        <span class="example-tag" id="exTag">Example</span>
+      </div>
+      <p class="hint" style="margin:0 0 12px">Change anything here. The plan updates as you type.</p>
+      <form id="f" autocomplete="off">
+        <div class="quick" id="aiBox" hidden>
+          <label>Describe your business in a sentence or two
+            <textarea id="desc" rows="3" placeholder="e.g. We run a pizzeria in Hamburg-Altona, dine-in and delivery, most orders are families and office lunches."></textarea></label>
+          <div class="btns"><button type="button" class="primary" id="aiFill">Fill everything in for me</button></div>
+          <p class="status" id="aiFillStatus"></p>
+        </div>
+        <fieldset>
+          <label><span><span class="step">1</span>Type of business</span>
+            <select id="type">
+              <option value="food">Restaurant, café or bakery</option>
+              <option value="retail">Shop or e-commerce</option>
+              <option value="clinic">Beauty, health or fitness</option>
+              <option value="trades">Trades and home repairs</option>
+              <option value="design">Design, architecture or renovation</option>
+              <option value="coach">Coaching, courses or education</option>
+              <option value="agency">Agency or consulting (B2B)</option>
+              <option value="it">IT, software or tech services (B2B)</option>
+              <option value="other">Something else</option>
+            </select>
+            <small>Sets prices, buying speed, seasons and channels for you. Adjust under More settings.</small></label>
+          <label><span><span class="step">2</span>Business name and town</span>
+            <div class="row2"><input id="name" placeholder="Name" aria-label="Business name"><input id="location" placeholder="Town or region" aria-label="Location"></div></label>
+          <label><span><span class="step">3</span>Your first-step offer</span><small>Small and risk-free: a free check, a sample, a discount on the first order</small><input id="offer"></label>
+          <label><span><span class="step">4</span>Where leads should go</span><small>Booking page, order link or WhatsApp link</small><input id="dest" type="url" placeholder="https://"></label>
+          <label><span><span class="step">5</span>Questions customers ask you</span><small>One per line. Optional, but these make the posts sound like you.</small><textarea id="questions" rows="4"></textarea></label>
+        </fieldset>
+        <details class="more" id="more">
+          <summary>More settings <span class="hint">(optional)</span></summary>
+          <fieldset>
+            <legend>Customers</legend>
+            <label>What you sell <small>One line, in customer words</small><input id="what"></label>
+            <label>Ideal customer <small>Who, what problem, what they search for</small><textarea id="ideal" rows="2"></textarea></label>
+            <div class="row2">
+              <label>You sell to
+                <select id="audience"><option value="b2c">Consumers</option><option value="b2b">Businesses</option></select></label>
+              <label>Area
+                <select id="scope"><option value="local">One town/city</option><option value="regional">Region</option><option value="national">Country or wider</option></select></label>
+            </div>
+            <div class="row2">
+              <label>Average sale <input id="ticket" type="number" min="1" step="1"></label>
+              <label>Currency <input id="currency" maxlength="4"></label>
+            </div>
+            <label>How often one customer buys
+              <select id="freq"><option value="weekly">Weekly or more</option><option value="monthly">About monthly</option><option value="yearly">A few times a year</option><option value="once">Once, or every few years</option></select></label>
+            <label>Time from first contact to purchase
+              <select id="cycle"><option value="same">Same day</option><option value="days">A few days</option><option value="weeks">A few weeks</option><option value="months">1 to 3 months</option><option value="quarters">3 months or more</option></select></label>
+          </fieldset>
+          <fieldset>
+            <legend>Facts</legend>
+            <label>Confirmed facts <small>Hours, phone, prices, address. One per line. Scripts may state only these; anything else becomes a [placeholder].</small><textarea id="facts" rows="4"></textarea></label>
+          </fieldset>
+          <fieldset>
+            <legend>Tracking</legend>
+            <label>What counts as a lead<input id="lead"></label>
+            <div class="row2">
+              <label>Code prefix <input id="prefix" maxlength="6"></label>
+              <label>Comment keyword <input id="keyword" maxlength="12"></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Seasons</legend>
+            <div><h3>Busy months</h3><div class="chips" id="peaks"></div></div>
+            <div><h3>Quiet months</h3><div class="chips" id="lows"></div></div>
+            <label>Key dates <small>One per line, as MM-DD Name</small><textarea id="events" rows="3"></textarea></label>
+          </fieldset>
+          <fieldset>
+            <legend>Channels and effort</legend>
+            <div class="chips" id="channels"></div>
+            <div class="btns"><button type="button" id="recBtn">Use recommended channels</button></div>
+            <div class="row2">
+              <label>Posts you can make per week <input id="capacity" type="number" min="1" max="14"></label>
+              <label>First week starts <input id="start" type="date"></label>
+            </div>
+            <label>Script language <input id="language"></label>
+          </fieldset>
+          <fieldset>
+            <legend>Examples</legend>
+            <label>Load a filled-in example
+              <select id="preset">
+                <option value="">Choose…</option>
+                <option value="food">Pizzeria (high volume, low ticket)</option>
+                                <option value="it">B2B IT provider (low volume, high ticket)</option>
+                <option value="interior">Interior design studio</option>
+                <option value="clinic">Physio clinic</option>
+                <option value="trades">Plumber</option>
+              </select></label>
+          </fieldset>
+        </details>
+      </form>
+    </aside>
+
+    <main>
+      <section class="panel" aria-labelledby="stratH">
+        <h2 id="stratH">Strategy for <span id="sName"></span></h2>
+        <div class="strategy">
+          <div>
+            <h3>Posting rhythm</h3>
+            <div class="big" id="sCount"></div>
+            <p class="archetype" id="sArch"></p>
+            <p class="hint" id="sArchWhy" style="margin:0"></p>
+          </div>
+          <div>
+            <h3>Post mix for the year</h3>
+            <div class="mixbar" id="sMixBar"></div>
+            <div class="legend" id="sMix"></div>
+          </div>
+          <div>
+            <h3>Channels and their job</h3>
+            <ul class="chlist" id="sCh"></ul>
+          </div>
+        </div>
+        <ul class="flags" id="flags"></ul>
+      </section>
+
+      <section class="panel" aria-labelledby="yearH">
+        <h2 id="yearH">The year at a glance</h2>
+        <div class="year"><div class="yearin" id="yearBars"></div><div class="mlabels" id="yearLabels"></div></div>
+        <div class="keys">
+          <span><i class="dot" style="background:var(--peak)"></i> Busy season</span>
+          <span><i class="dot" style="background:var(--pre)"></i> Build-up before busy season</span>
+          <span><i class="dot" style="background:var(--low)"></i> Quiet season</span>
+          <span><i class="dot" style="background:var(--norm)"></i> Normal</span>
+          <span>Bar height = posts that week</span>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="monthH">
+        <h2 id="monthH" hidden>Month plan</h2>
+        <div class="mtabs" id="mtabs" role="tablist"></div>
+        <div class="mhead">
+          <div><h3 id="mRange"></h3><div class="theme" id="mTheme"></div></div>
+          <div class="btns">
+            <button type="button" class="primary" id="writeMonth">Write scripts for this month</button>
+            <button type="button" id="stopBtn" hidden>Stop</button>
+          </div>
+        </div>
+        <p class="status" id="aiStatus"></p>
+        <div id="weeks"></div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script src="planner-core.js"></script>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const {MONTHS,TYPES,TKEYS,CHANNELS,PRESETS,TYPE_DEFAULTS,PRESET_TYPE,FIELDS,CH_ROLE,nextMonday,iso,parseISO,fmtDay,clamp,consideration,channelWeight,buildPlan,flags,parseScripts,verifyScripts}=window.PlannerCore;
+
+/* ---------- storage (per-viewer convenience only) ---------- */
+const KEY="lead-calendar:v1";
+function load(){try{return JSON.parse(localStorage.getItem(KEY)||"null")}catch(e){return null}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({profile:P,scripts:SCRIPTS,isExample:IS_EXAMPLE,month:CUR_MONTH,wizardDone:WZ_DONE}))}catch(e){}}
+
+
+let P=null, SCRIPTS={}, IS_EXAMPLE=true, CUR_MONTH=0, PLAN=null, SEL_WEEK=null, WZ_DONE=false;
+
+
+/* ---------- form <-> profile ---------- */
+function buildChips(){
+  const mk=(host,name,items)=>{host.textContent="";items.forEach(([v,l])=>{const lab=document.createElement("label");lab.className="chip-in";
+    const inp=document.createElement("input");inp.type="checkbox";inp.name=name;inp.value=v;inp.id=name+"-"+v;
+    const sp=document.createElement("span");sp.textContent=l;lab.append(inp,sp);host.append(lab)})};
+  mk($("peaks"),"peaks",MONTHS.map((m,i)=>[i,m]));
+  mk($("lows"),"lows",MONTHS.map((m,i)=>[i,m]));
+  mk($("channels"),"channels",Object.entries(CHANNELS));
+}
+function writeForm(p){
+  FIELDS.forEach(k=>{if($(k))$(k).value=p[k]??""});
+  document.querySelectorAll('input[name="peaks"]').forEach(x=>x.checked=(p.peaks||[]).includes(+x.value));
+  document.querySelectorAll('input[name="lows"]').forEach(x=>x.checked=(p.lows||[]).includes(+x.value));
+  document.querySelectorAll('input[name="channels"]').forEach(x=>x.checked=(p.channels||[]).includes(x.value));
+}
+function readForm(){
+  const p={};FIELDS.forEach(k=>p[k]=$(k).value);
+  p.ticket=+p.ticket||0;p.capacity=+p.capacity||0;
+  p.peaks=[...document.querySelectorAll('input[name="peaks"]:checked')].map(x=>+x.value);
+  p.lows=[...document.querySelectorAll('input[name="lows"]:checked')].map(x=>+x.value);
+  p.channels=[...document.querySelectorAll('input[name="channels"]:checked')].map(x=>x.value);
+  return p;
+}
+
+/* ---------- rendering ---------- */
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function render(){
+  PLAN=buildPlan(P);
+  $("exTag").hidden=!IS_EXAMPLE;
+  $("sName").textContent=P.name||"your business";
+  const s=$("sCount");s.textContent="";s.append(String(PLAN.n),el("small",null," posts / week · "+PLAN.total+" in the year"));
+  $("sArch").textContent=PLAN.arch.name;
+  $("sArchWhy").textContent=PLAN.arch.why;
+  const bar=$("sMixBar"),leg=$("sMix");bar.textContent="";leg.textContent="";
+  TKEYS.forEach(k=>{const pct=PLAN.total?PLAN.totals[k]/PLAN.total:0;
+    const seg=el("span");seg.style.background="var(--t-"+k+")";seg.style.width=(pct*100)+"%";seg.title=TYPES[k].label;bar.append(seg);
+    const d=el("i","dot");d.style.background="var(--t-"+k+")";
+    const lab=el("span");lab.append(el("b",null,TYPES[k].label+" "));lab.append(el("span","hint",TYPES[k].job));
+    leg.append(d,lab,el("span","num",Math.round(pct*100)+"%"))});
+  const ul=$("sCh");ul.textContent="";
+  if(!PLAN.chOrder.length)ul.append(el("li",null,"No channels selected"));
+  PLAN.chOrder.forEach((ch,i)=>{const li=el("li");li.append(el("b",null,(i===0?"Main · ":"")+CHANNELS[ch]),el("span","hint",CH_ROLE[ch]));ul.append(li)});
+  const fl=$("flags");fl.textContent="";flags(PLAN,P).forEach(t=>fl.append(el("li",null,t)));
+  // year
+  const yb=$("yearBars"),yl=$("yearLabels");yb.textContent="";yl.textContent="";
+  const max=Math.max(...PLAN.weeks.map(w=>w.count));
+  PLAN.weeks.forEach(w=>{const b=el("button","wk "+w.season);b.type="button";b.style.height=(20+80*w.count/max)+"%";
+    b.title="Week "+w.wn+" · "+fmtDay(w.start)+" · "+w.count+" posts · "+({peak:"busy",pre:"build-up",low:"quiet",norm:"normal"}[w.season]);
+    b.setAttribute("aria-label",b.title);
+    if(SEL_WEEK===w.i)b.classList.add("sel");
+    b.onclick=()=>{CUR_MONTH=PLAN.months.findIndex(m=>m.mk===w.mk);SEL_WEEK=w.i;save();render();const t=$("wk-"+w.wn);if(t)t.scrollIntoView({behavior:"smooth",block:"start"})};
+    yb.append(b);
+    yl.append(el("span",null,w.wim===0?MONTHS[w.month]:""))});
+  CUR_MONTH=clamp(CUR_MONTH,0,PLAN.months.length-1);
+  renderMonth();
+}
+function renderMonth(){
+  const tabs=$("mtabs");tabs.textContent="";
+  PLAN.months.forEach((m,i)=>{const b=el("button",null,MONTHS[m.month]+" "+String(Math.floor(m.mk/12)).slice(2));b.type="button";b.setAttribute("role","tab");
+    b.setAttribute("aria-selected",String(i===CUR_MONTH));b.onclick=()=>{CUR_MONTH=i;SEL_WEEK=null;save();render()};tabs.append(b)});
+  const m=PLAN.months[CUR_MONTH];
+  $("mRange").textContent=fmtDay(m.weeks[0].start)+" to "+fmtDay(m.weeks[m.weeks.length-1].end)+" · "+m.weeks.reduce((s,w)=>s+w.count,0)+" posts";
+  $("mTheme").textContent=m.theme;
+  const host=$("weeks");host.textContent="";
+  m.weeks.forEach(w=>{
+    const sec=el("div","week");sec.id="wk-"+w.wn;
+    const h=el("div","whead");
+    h.append(el("span","wn","Week "+w.wn),el("span",null,fmtDay(w.start)+" to "+fmtDay(w.end)));
+    if(w.season!=="norm")h.append(el("span","pill "+w.season,{peak:"Busy",pre:"Build-up",low:"Quiet"}[w.season]));
+    w.events.forEach(e=>h.append(el("span","pill",e.label)));
+    const cd=el("span","hint");cd.append("Tracking code ",el("span","code",w.code));h.append(cd);
+    const wb=el("button",null,"Write this week");wb.type="button";wb.onclick=()=>writeWeeks([w]);wb.className="aiBtn";h.append(wb);
+    sec.append(h);
+    const grid=el("div","posts");
+    w.posts.forEach(x=>grid.append(renderPost(x)));
+    sec.append(grid);
+    if(!SAMPLE){const det=el("details");det.append(el("summary",null,"Copy the script prompt for this week"));
+      const pre=el("div","prompt",promptFor([w]));det.append(pre);
+      const cb=el("button",null,"Copy prompt");cb.type="button";cb.style.marginTop="6px";cb.onclick=()=>copy(pre.textContent,cb);det.append(cb);sec.append(det)}
+    host.append(sec);
+  });
+  document.querySelectorAll(".aiBtn,#writeMonth").forEach(b=>b.hidden=!SAMPLE);
+  if(!SAMPLE)$("aiStatus").textContent=SAMPLE_CHECKED?"Script writing with Claude isn't available in this view. Each week has a prompt you can copy into Claude instead.":"";
+}
+function renderPost(x){
+  const d=el("article","post");d.style.setProperty("--tc","var(--t-"+x.type+")");
+  const top=el("div","ptop");top.append(el("span","ptype",TYPES[x.type].label),el("span","pfmt",x.format+" · "+CHANNELS[x.primary]+(x.also.length?" + "+x.also.map(c=>CHANNELS[c]).join(", "):"")));
+  d.append(top,el("div","ptopic",x.topic));
+  const sc=SCRIPTS[x.id];
+  if(sc&&sc.sig===sigOf(x)){
+    const box=el("div","script");box.append(el("b",null,sc.hook||""));box.append(document.createTextNode(sc.script||""));
+    if(sc.caption){box.append(el("div","hint","\nCaption: "+sc.caption))}
+    d.append(box);
+    const cb=el("button",null,"Copy script");cb.type="button";cb.style.alignSelf="flex-start";cb.onclick=()=>copy((sc.hook||"")+"\n\n"+(sc.script||"")+"\n\nCaption: "+(sc.caption||"")+"\n\n"+x.cta,cb);d.append(cb);
+  }else d.append(el("div","phook","Hook idea: "+x.hook));
+  const c=el("div","pcta");c.append(el("b",null,"Call to action: "),document.createTextNode(x.cta));
+  if(x.utm){c.append(el("br"));const u=el("span","code",x.utm);c.append(u)}
+  d.append(c);
+  return d;
+}
+function sigOf(x){return x.type+"|"+x.topic+"|"+x.format+"|"+x.cta}
+function copy(text,btn){
+  const done=()=>{const o=btn.textContent;btn.textContent="Copied";setTimeout(()=>btn.textContent=o,1400)};
+  try{navigator.clipboard.writeText(text).then(done,()=>fallbackCopy(text,btn))}catch(e){fallbackCopy(text,btn)}
+}
+function fallbackCopy(text,btn){const t=document.createElement("textarea");t.value=text;document.body.append(t);t.select();try{document.execCommand("copy");btn.textContent="Copied"}catch(e){btn.textContent="Select and copy manually"}t.remove()}
+
+/* ---------- AI scripts ---------- */
+let SAMPLE=null,SAMPLE_CHECKED=false,ctl=null,LAST_CHECKS=[];
+function promptFor(weeks){return window.PlannerCore.promptFor(P,weeks)}
+async function writeWeeks(weeks){
+  if(!SAMPLE)return;
+  ctl=new AbortController();
+  const btns=document.querySelectorAll(".aiBtn,#writeMonth");btns.forEach(b=>b.disabled=true);$("stopBtn").hidden=false;
+  const st=$("aiStatus");st.classList.remove("err");LAST_CHECKS=[];
+  try{
+    for(let i=0;i<weeks.length;i++){
+      const w=weeks[i];
+      st.textContent="Writing week "+w.wn+" ("+(i+1)+" of "+weeks.length+")… Claude thinks first, this can take up to a minute.";
+      const {text}=await SAMPLE(promptFor([w]),{signal:ctl.signal});
+      const out=parseScripts(text);
+      out.forEach(o=>{const x=w.posts.find(pp=>pp.id===o.id);if(x)SCRIPTS[o.id]={...o,sig:sigOf(x)}});
+      const chk=verifyScripts(P,PLAN,[+w.wn],out);LAST_CHECKS.push(...chk.filter(c=>c.severity!=="info"));
+      save();renderMonth();
+      document.querySelectorAll(".aiBtn,#writeMonth").forEach(b=>b.disabled=true);
+    }
+    st.textContent="Done. "+(LAST_CHECKS.length?LAST_CHECKS.length+" check(s) need a look: "+LAST_CHECKS.slice(0,4).map(c=>c.id+" "+c.detail).join(" · "):"Automatic checks passed.")+" Read every script before posting and fill in the [bracketed] facts.";
+  }catch(e){
+    const code=e&&e.code;
+    st.classList.add("err");
+    st.textContent=code==="cancelled"?"Stopped.":code==="not_granted"?"Claude wasn't allowed for this page, so scripts can't be written here.":code==="rate_limited"?"Too many requests just now. Wait a minute, then try again.":"Couldn't write scripts: "+((e&&e.message)||"unknown error");
+    if(code==="not_granted"){SAMPLE=null;renderMonth()}
+  }finally{
+    document.querySelectorAll(".aiBtn,#writeMonth").forEach(b=>b.disabled=false);$("stopBtn").hidden=true;
+  }
+}
+$("writeMonth").onclick=()=>writeWeeks(PLAN.months[CUR_MONTH].weeks);
+$("stopBtn").onclick=()=>ctl&&ctl.abort();
+
+/* ---------- export ---------- */
+function csv(){
+  const rows=[["Week","Start","Month theme","Season","Type","Format","Main channel","Also post to","Topic","Hook","Script","Caption","Call to action","Tracking code","Tracked link"]];
+  PLAN.months.forEach(m=>m.weeks.forEach(w=>w.posts.forEach(x=>{const s=SCRIPTS[x.id]&&SCRIPTS[x.id].sig===sigOf(x)?SCRIPTS[x.id]:null;
+    rows.push([w.wn,iso(w.start),m.theme,w.season,TYPES[x.type].label,x.format,CHANNELS[x.primary],x.also.map(c=>CHANNELS[c]).join("; "),x.topic,s?s.hook:x.hook,s?s.script:"",s?s.caption:"",x.cta,x.code,x.utm])})));
+  return rows.map(r=>r.map(v=>{v=String(v??"");return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(",")).join("\n");
+}
+$("exportBtn").onclick=async()=>{
+  const btn=$("exportBtn");const data="﻿"+csv();
+  try{const dl=await claude.use("downloads");if(dl){await dl.save({filename:(P.name||"calendar").replace(/[^\w-]+/g,"-")+"-content-calendar.csv",data});return}}catch(e){if(e&&e.code==="cancelled")return}
+  copy(data,btn);btn.title="CSV copied to clipboard. Paste into a spreadsheet.";
+};
+
+/* ---------- wiring ---------- */
+function onChange(){P=readForm();IS_EXAMPLE=false;save();render()}
+let tmr;$("f").addEventListener("input",()=>{clearTimeout(tmr);tmr=setTimeout(onChange,250)});
+$("f").addEventListener("submit",e=>e.preventDefault());
+$("type").onchange=()=>{const p=readForm();const d=TYPE_DEFAULTS[p.type]||{};const keepWhat=!IS_EXAMPLE&&p.what;Object.assign(p,d,{events:""});if(keepWhat)p.what=keepWhat;IS_EXAMPLE=false;writeForm(p);onChange()};
+$("name").addEventListener("change",()=>{const v=$("name").value.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,4);if(v){$("prefix").value=v;onChange()}});
+$("preset").onchange=e=>{const k=e.target.value;if(!PRESETS[k])return;P={...PRESETS[k],type:PRESET_TYPE[k],start:P&&P.start||nextMonday()};IS_EXAMPLE=true;CUR_MONTH=0;SEL_WEEK=null;writeForm(P);save();render()};
+$("recBtn").onclick=()=>{const p=readForm();const c=consideration(p);
+  const ranked=Object.keys(CHANNELS).map(ch=>[ch,channelWeight(ch,p,c)]).filter(x=>x[1]>=.5).sort((a,b)=>b[1]-a[1]).slice(0,4).map(x=>x[0]);
+  p.channels=ranked;writeForm(p);onChange()};
+
+buildChips();
+const saved=load();
+if(saved&&saved.profile){P=saved.profile;SCRIPTS=saved.scripts||{};IS_EXAMPLE=!!saved.isExample;CUR_MONTH=saved.month||0;WZ_DONE=!!saved.wizardDone}
+else{P={...PRESETS.food,type:"food",start:nextMonday()};IS_EXAMPLE=true;$("preset").value="food"}
+if(!P.type)P.type="other";
+writeForm(P);render();
+
+/* ---------- step-by-step questions ---------- */
+const TYPE_LABELS={food:"Restaurant, café or bakery",retail:"Shop or e-commerce",clinic:"Beauty, health or fitness",trades:"Trades and home repairs",design:"Design, architecture or renovation",coach:"Coaching, courses or education",agency:"Agency or consulting (B2B)",it:"IT, software or tech (B2B)",other:"Something else"};
+const OFFER_IDEAS={food:["Free fries or drink with the first order","10% off your first order","Free dessert on your first visit"],retail:["10% off your first order","Free gift with your first purchase","Free delivery on the first order"],clinic:["Free 15-minute check","First session at half price","Free consultation"],trades:["Free quote within 24 hours","Fixed-price call-out, no hidden fees","Free safety check"],design:["Free 20-minute consultation","Free room check by video","Free first design sketch"],coach:["Free 20-minute intro call","Free first lesson","Free planning worksheet"],agency:["Free 30-minute audit","Free strategy call","Free review of your current setup"],it:["Free 30-minute IT security check","Free system health check","Free cost review"],other:["Free consultation","Free first check","Discount on the first order"]};
+const STEPS=[
+  {key:"type",q:"What kind of business is it?",help:"This sets typical prices, how fast customers decide, busy seasons and the best channels. You can change them later.",kind:"options",
+    options:()=>Object.entries(TYPE_LABELS),required:true},
+  {key:"name",q:"What is the business called, and where is it?",help:"The town or area is used for local posts and Google.",kind:"pair",fields:[["name","Business name"],["location","Town or area"]],required:true},
+  {key:"ideal",q:"Who is your best customer?",help:"Who they are, what problem they have, and what they type into Google. Posts are written for this person.",kind:"area",required:true},
+  {key:"offer",q:"What small first step can a new customer take?",help:"Something free or low-risk that gets them to contact or buy for the first time. Every post ends with this.",kind:"text",required:true,ideas:()=>OFFER_IDEAS[WZ.d.type]||OFFER_IDEAS.other},
+  {key:"dest",q:"Where should interested people go?",help:"A page on your own website: booking, ordering or contact. Tracking tags are added automatically, so you can count leads per post.",kind:"url",required:true},
+  {key:"questions",q:"What do customers ask you most?",help:"One question per line. These become your post topics, so real questions from calls, messages and reviews work best.",kind:"area",rows:6,required:false},
+  {key:"facts",q:"Which facts may posts mention?",help:"Opening hours, phone, prices, address. One per line. Posts state only these; anything else is left as a [gap] for you to fill.",kind:"area",rows:5,required:false},
+  {key:"language",q:"Which language should posts be in?",kind:"options",options:()=>[["English","English"],["Deutsch","Deutsch"],["Español","Español"],["Français","Français"],["Türkçe","Türkçe"]],other:true,required:true},
+  {key:"capacity",q:"How many posts can you really make each week?",help:"Be honest. Posting steadily at a lower number brings more customers than starting high and stopping.",kind:"options",options:()=>[[2,"2 a week"],[3,"3 a week"],[4,"4 a week"],[5,"5 a week"],[7,"Every day"]],required:true}
+];
+const WZ={i:0,d:null};
+function showWizard(on){$("wizard").hidden=!on;$("mainGrid").hidden=on;$("redoBtn").hidden=on;$("exportBtn").hidden=on}
+function startWizard(fromExisting){WZ.i=0;WZ.d=fromExisting&&!IS_EXAMPLE?{...P}:{type:"",name:"",location:"",what:"",ideal:"",offer:"",dest:"",questions:"",facts:"",language:"English",capacity:3,start:nextMonday(),
+  audience:"b2c",scope:"local",ticket:50,currency:"EUR",freq:"monthly",cycle:"days",channels:["instagram","facebook","gbp"],peaks:[],lows:[],events:"",lead:"First enquiry or order",keyword:"INFO"};showWizard(true);renderStep()}
+function stepValue(st){if(st.kind==="pair")return st.fields.every(([k])=>String(WZ.d[k]||"").trim());return String(WZ.d[st.key]??"").trim()}
+function renderStep(){
+  const st=STEPS[WZ.i],card=$("wzCard");card.textContent="";
+  $("wzCount").textContent="Question "+(WZ.i+1)+" of "+STEPS.length+(st.required?"":" · optional");
+  $("wzBar").style.width=((WZ.i)/STEPS.length*100)+"%";
+  const q=el("h2","wz-q",st.q);q.id="wzQ";card.append(q);
+  if(st.help)card.append(el("p","wz-help",st.help));
+  let focusEl=null;
+  const bind=(inp,key)=>{inp.value=WZ.d[key]??"";inp.addEventListener("input",()=>{WZ.d[key]=inp.value;upd()});inp.setAttribute("aria-labelledby","wzQ");return inp};
+  if(st.kind==="options"){
+    const box=el("div","wz-opts");
+    st.options().forEach(([v,l])=>{const b=el("button","wz-opt",l);b.type="button";b.setAttribute("aria-pressed",String(String(WZ.d[st.key])===String(v)));
+      b.onclick=()=>{WZ.d[st.key]=v;if(st.key==="type"){const d=TYPE_DEFAULTS[v]||{};["audience","scope","ticket","freq","cycle","channels","peaks","lows","lead","keyword"].forEach(k=>{if(d[k]!=null)WZ.d[k]=d[k]});if(!WZ.d.what||WZ.d._autoWhat){WZ.d.what=d.what||TYPE_LABELS[v];WZ.d._autoWhat=true}if(d.capacity)WZ.d.capacity=d.capacity}
+        next()};box.append(b)});
+    card.append(box);
+    if(st.other){const o=el("input");o.id="wz-other";o.placeholder="Other language";const known=st.options().some(([v])=>v===WZ.d[st.key]);if(!known)o.value=WZ.d[st.key]||"";
+      o.addEventListener("input",()=>{WZ.d[st.key]=o.value;upd()});card.append(o)}
+  }else if(st.kind==="pair"){
+    const row=el("div","row2");st.fields.forEach(([k,l],j)=>{const i=bind(el("input"),k);i.id="wz-"+k;i.placeholder=l;i.setAttribute("aria-label",l);row.append(i);if(j===0)focusEl=i});card.append(row);
+  }else{
+    const i=bind(st.kind==="area"?el("textarea"):el("input"),st.key);i.id="wz-"+st.key;if(st.kind==="url"){i.type="url";i.placeholder="https://"}if(st.kind==="area")i.rows=st.rows||3;card.append(i);focusEl=i;
+    if(st.ideas){const sg=el("div","wz-sugg");st.ideas().forEach(t=>{const b=el("button",null,t);b.type="button";b.onclick=()=>{i.value=t;WZ.d[st.key]=t;upd();i.focus()};sg.append(b)});card.append(sg)}
+  }
+  const nav=el("div","wz-nav");
+  if(WZ.i>0){const b=el("button",null,"Back");b.type="button";b.onclick=()=>{WZ.i--;renderStep()};nav.append(b)}
+  const right=el("div","right");
+  if(!st.required){const sk=el("button",null,"Skip");sk.type="button";sk.onclick=()=>{next(true)};right.append(sk)}
+  const nb=el("button","primary",WZ.i===STEPS.length-1?"Show my plan":"Next");nb.type="submit";nb.id="wzNext";right.append(nb);nav.append(right);card.append(nav);
+  if(WZ.i===0&&SAMPLE){
+    const alt=el("details","wz-alt");alt.append(el("summary",null,"Or describe the business and let Claude answer for you"));
+    const t=el("textarea");t.id="wz-desc";t.rows=3;t.placeholder="e.g. We run a burger delivery in Offenbach, open until late, mostly students and families order.";
+    const b=el("button","primary","Answer the questions for me");b.type="button";const stt=el("p","status");
+    b.onclick=async()=>{b.disabled=true;const ok=await fillFromDescription(t.value,stt);b.disabled=false;if(ok){WZ.d={...P};WZ.i=1;renderStep();$("wzCount").textContent+=" · Claude's answers, check each one"}};
+    alt.append(t,b,stt);card.append(alt);
+  }
+  function upd(){nb.disabled=st.required&&!stepValue(st)&&st.kind!=="options"}
+  upd();if(st.kind==="options")nb.disabled=st.required&&!stepValue(st);
+  if(focusEl)setTimeout(()=>focusEl.focus(),0);
+}
+function next(skip){
+  const st=STEPS[WZ.i];
+  if(st.kind==="url"&&!skip){let v=String(WZ.d.dest||"").trim();if(v&&!/^https?:\/\//i.test(v))v="https://"+v;WZ.d.dest=v}
+  if(WZ.i<STEPS.length-1){WZ.i++;renderStep();return}
+  finishWizard();
+}
+function finishWizard(){
+  const d={...WZ.d};delete d._autoWhat;P={...readForm(),events:"",...d};
+  P.capacity=+P.capacity||3;P.start=P.start||nextMonday();
+  if(P.name)P.prefix=P.name.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,4)||"LEAD";
+  if(!P.keyword)P.keyword="INFO";if(!P.currency)P.currency="EUR";
+  IS_EXAMPLE=false;WZ_DONE=true;SCRIPTS={};CUR_MONTH=0;SEL_WEEK=null;$("preset").value="";
+  writeForm(P);save();render();showWizard(false);window.scrollTo(0,0);
+}
+$("wzCard").addEventListener("submit",e=>{e.preventDefault();const st=STEPS[WZ.i];if(st.required&&!stepValue(st))return;next()});
+$("wzExample").onclick=()=>{P={...PRESETS.food,type:"food",start:nextMonday()};IS_EXAMPLE=true;WZ_DONE=true;$("preset").value="food";writeForm(P);save();render();showWizard(false)};
+$("redoBtn").onclick=()=>startWizard(true);
+if(WZ_DONE)showWizard(false);else startWizard(false);
+
+(async()=>{try{SAMPLE=window.claude?await claude.use("sample"):null}catch(e){SAMPLE=null}SAMPLE_CHECKED=true;$("aiBox").hidden=!SAMPLE;renderMonth();if(!$("wizard").hidden&&WZ.i===0)renderStep()})();
+$("aiFill").onclick=async()=>{const btn=$("aiFill");btn.disabled=true;await fillFromDescription($("desc").value,$("aiFillStatus"));btn.disabled=false};
+async function fillFromDescription(descIn,st){
+  const desc=String(descIn||"").trim();st.classList.remove("err");
+  if(desc.length<15){st.textContent="Write a sentence or two first: what you sell, where, and to whom.";return false}
+  st.textContent="Thinking… this takes 10 to 40 seconds.";
+  const prompt=["Fill in a marketing profile for this business. Be realistic and specific to it. If something isn't stated, make a sensible typical guess for this kind of business.",
+    "Business description: "+desc,"",
+    "Return only a JSON object with these keys:",
+    '{"type": one of food|retail|clinic|trades|design|coach|agency|it|other, "name": string (from the description, or "" if none), "what": one line in customer words, "audience": "b2c"|"b2b", "scope": "local"|"regional"|"national", "location": string, "ticket": typical sale as a number, "currency": 3-letter code, "freq": "weekly"|"monthly"|"yearly"|"once", "cycle": "same"|"days"|"weeks"|"months"|"quarters", "ideal": one sentence on the ideal customer, their problem and what they search for, "offer": one small risk-free first-step offer, "lead": what counts as a lead, "keyword": one short uppercase word for comment-to-DM, "questions": array of 8 real questions customers ask this kind of business, "peaks": array of busy month numbers 1-12, "lows": array of quiet month numbers 1-12, "events": array of up to 4 strings formatted "MM-DD Name" for dates that matter to this business, "channels": array of 2-4 from instagram|tiktok|facebook|linkedin|gbp|youtube|pinterest|whatsapp chosen for bringing customers (not likes), "capacity": realistic posts per week for a small team, "language": language the posts should be written in}'].join("\n");
+  try{
+    const o=await SAMPLE.json(prompt,{});
+    const p=readForm();const pick=(v,opts,def)=>opts.includes(v)?v:def;
+    p.type=pick(o.type,Object.keys(TYPE_DEFAULTS),"other");
+    ["name","what","location","ideal","offer","lead","language"].forEach(k=>{if(typeof o[k]==="string"&&o[k].trim())p[k]=o[k].trim()});
+    p.audience=pick(o.audience,["b2c","b2b"],p.audience);p.scope=pick(o.scope,["local","regional","national"],p.scope);
+    p.freq=pick(o.freq,["weekly","monthly","yearly","once"],p.freq);p.cycle=pick(o.cycle,["same","days","weeks","months","quarters"],p.cycle);
+    if(+o.ticket>0)p.ticket=Math.round(+o.ticket);if(typeof o.currency==="string")p.currency=o.currency.slice(0,4).toUpperCase();
+    if(typeof o.keyword==="string")p.keyword=o.keyword.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,12);
+    if(Array.isArray(o.questions))p.questions=o.questions.map(String).join("\n");
+    const months=a=>Array.isArray(a)?a.map(n=>+n-1).filter(n=>n>=0&&n<12):[];
+    p.peaks=months(o.peaks);p.lows=months(o.lows).filter(m=>!p.peaks.includes(m));
+    if(Array.isArray(o.events))p.events=o.events.map(String).join("\n");
+    if(Array.isArray(o.channels)){const ch=o.channels.filter(c=>CHANNELS[c]);if(ch.length)p.channels=ch}
+    if(+o.capacity>0)p.capacity=clamp(Math.round(+o.capacity),1,14);
+    if(p.name)p.prefix=p.name.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,4);
+    writeForm(p);onChange();
+    st.textContent="Done. Check the offer and the lead link, then look at the plan.";return true;
+  }catch(e){st.classList.add("err");st.textContent=e&&e.code==="not_granted"?"Claude wasn't allowed for this page. Answer the questions instead.":e&&e.code==="rate_limited"?"Too many requests just now. Wait a minute and try again.":"Couldn't fill it in. Try again, or answer the questions yourself.";if(e&&e.code==="not_granted")$("aiBox").hidden=true;return false}
+}
+})();
+</script>

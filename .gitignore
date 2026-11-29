@@ -1,0 +1,7 @@
+node_modules/
+*.log
+# Client data stays out of this repository
+clients/
+runs/
+profiles/*
+!profiles/example-*.json

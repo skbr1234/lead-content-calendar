@@ -1,0 +1,119 @@
+#!/usr/bin/env node
+/* Lead Content Calendar, command-line version for agents and scripts.
+   Same engine as the web page (planner-core.js). JSON in, JSON out.
+   Run `node planner.js help` for usage. */
+"use strict";
+const fs=require("fs"),path=require("path"),{spawn}=require("child_process");
+const core=require(path.join(__dirname,"planner-core.js"));
+
+const HELP=`Lead Content Calendar CLI
+
+Commands (all print JSON to stdout; errors print {"error":...} and exit 1):
+  schema                         Profile fields and what they mean
+  presets                        Example profiles you can start from
+  plan     --profile FILE        52-week plan: rhythm, mix, channels, every post slot
+  prompt   --profile FILE --weeks 1-4
+                                 The exact script-writing prompt per week (for agents
+                                 that want to write the scripts with their own model)
+  scripts  --profile FILE --weeks 1-4 [--llm api|claude-cli] [--model ID]
+                                 Writes scripts for those weeks with a model, then checks them
+  verify   --profile FILE --scripts FILE [--weeks 1-4]
+                                 Checks scripts from any source against the plan and facts
+  csv      --profile FILE [--scripts FILE] --out FILE
+                                 Spreadsheet of the year (and scripts, if given)
+
+Options:
+  --profile FILE   Profile JSON (see 'schema'). Use --preset NAME instead to load an example.
+  --out FILE       Also write the JSON result to this file
+  --llm api        Claude API. Needs ANTHROPIC_API_KEY. Default model claude-sonnet-5-5.
+  --llm claude-cli Runs 'claude -p' (Claude Code) as the model. Uses that login.
+
+Agent workflow: plan -> prompt -> (your model answers each prompt with a JSON array)
+-> save all answers as one JSON array -> verify. Or run 'scripts' to do it in one step.`;
+
+const SCHEMA={
+  name:"Business name",what:"What you sell, one line in customer words",type:"food|retail|clinic|trades|design|coach|agency|it|other",
+  audience:"b2c|b2b",scope:"local|regional|national",location:"Town or region",ticket:"Average sale (number)",currency:"e.g. EUR",
+  freq:"How often one customer buys: weekly|monthly|yearly|once",cycle:"Time to decide: same|days|weeks|months|quarters",
+  ideal:"Ideal customer: who, what problem, what they search for",offer:"Small risk-free first-step offer",lead:"What counts as a lead",
+  dest:"Lead link on the business's own site (UTM tags are added; no short links)",prefix:"Tracking code prefix, e.g. LUCA",keyword:"Comment keyword, e.g. BURGER",
+  questions:"Real customer questions, one per line",facts:"Confirmed facts the scripts may state (hours, phone, prices), one per line. Anything else becomes a [placeholder].",
+  peaks:"Busy months, array of 0-11 (0 = Jan)",lows:"Quiet months, array of 0-11",events:"Key dates, one per line as MM-DD Name",
+  channels:"Array of instagram|tiktok|facebook|linkedin|gbp|youtube|pinterest|whatsapp",capacity:"Posts the team can really make per week",
+  start:"First Monday, YYYY-MM-DD",language:"Script language, e.g. Deutsch or English"
+};
+
+function args(argv){const o={_:[]};for(let i=0;i<argv.length;i++){const a=argv[i];if(a.startsWith("--")){const k=a.slice(2);const v=argv[i+1]&&!argv[i+1].startsWith("--")?argv[++i]:true;o[k]=v}else o._.push(a)}return o}
+function fail(msg){process.stdout.write(JSON.stringify({error:msg},null,2)+"\n");process.exit(1)}
+function out(obj,o){const s=JSON.stringify(obj,null,2);if(o.out&&typeof o.out==="string")fs.writeFileSync(o.out,s);process.stdout.write(s+"\n")}
+function loadProfile(o){
+  let p;
+  if(o.preset){p=core.PRESETS[o.preset];if(!p)fail("Unknown preset. Try: "+Object.keys(core.PRESETS).join(", "));p={...p,type:core.PRESET_TYPE[o.preset]}}
+  else if(o.profile){try{p=JSON.parse(fs.readFileSync(o.profile,"utf8"))}catch(e){fail("Can't read profile: "+e.message)}}
+  else fail("Give --profile FILE or --preset NAME");
+  p={...p};if(!p.start)p.start=core.nextMonday();
+  if(Array.isArray(p.questions))p.questions=p.questions.join("\n");
+  if(Array.isArray(p.facts))p.facts=p.facts.join("\n");
+  if(Array.isArray(p.events))p.events=p.events.join("\n");
+  const miss=["name","offer","dest"].filter(k=>!p[k]);if(miss.length)fail("Profile is missing: "+miss.join(", "));
+  return p;
+}
+function weekList(o,max){
+  const spec=String(o.weeks||"1-4");const set=new Set();
+  spec.split(",").forEach(part=>{const m=/^(\d+)(?:-(\d+))?$/.exec(part.trim());if(!m)fail("Bad --weeks value: "+spec);const a=+m[1],b=+(m[2]||m[1]);for(let i=a;i<=b;i++)if(i>=1&&i<=max)set.add(i)});
+  return [...set].sort((a,b)=>a-b);
+}
+function callApi(prompt,model){
+  const key=process.env.ANTHROPIC_API_KEY;if(!key)return Promise.reject(new Error("ANTHROPIC_API_KEY is not set. Use --llm claude-cli, or the 'prompt' + 'verify' commands."));
+  return fetch((process.env.ANTHROPIC_BASE_URL||"https://api.anthropic.com")+"/v1/messages",{method:"POST",
+    headers:{"content-type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01"},
+    body:JSON.stringify({model:model||"claude-sonnet-5-5",max_tokens:8000,messages:[{role:"user",content:prompt}]})})
+    .then(async r=>{const j=await r.json();if(!r.ok)throw new Error("API "+r.status+": "+JSON.stringify(j.error||j));return j.content.filter(c=>c.type==="text").map(c=>c.text).join("")});
+}
+function callClaudeCli(prompt,model){
+  return new Promise((res,rej)=>{
+    const a=["-p","--output-format","text"];if(model)a.push("--model",model);
+    const ch=spawn("claude",a,{stdio:["pipe","pipe","pipe"],cwd:require("os").tmpdir()});let so="",se="";
+    ch.stdout.on("data",d=>so+=d);ch.stderr.on("data",d=>se+=d);
+    ch.on("error",e=>rej(new Error("Can't start 'claude': "+e.message)));
+    ch.on("close",code=>code===0?res(so):rej(new Error("claude exited "+code+": "+se.slice(0,400))));
+    ch.stdin.end(prompt);
+  });
+}
+function toCsv(p,plan,scripts){
+  const by=Object.fromEntries((scripts||[]).map(s=>[s.id,s]));
+  const rows=[["Week","Start","End","Month theme","Season","Post type","Format","Main channel","Also post to","Topic","Hook","Script","Caption","Call to action","Tracking code","Tracked link"]];
+  plan.months.forEach(m=>m.weeks.forEach(w=>w.posts.forEach(x=>{const s=by[x.id];
+    rows.push([w.wn,core.iso(w.start),core.iso(w.end),m.theme,w.season,core.TYPES[x.type].label,x.format,core.CHANNELS[x.primary],x.also.map(c=>core.CHANNELS[c]).join("; "),x.topic,s?s.hook:x.hook,s?s.script:"",s?s.caption:"",x.cta,x.code,x.utm])})));
+  return "﻿"+rows.map(r=>r.map(v=>{v=String(v??"");return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(",")).join("\n");
+}
+function summarizeChecks(checks){const c={error:0,warn:0,info:0};checks.forEach(x=>c[x.severity]++);return c}
+
+(async()=>{
+  const o=args(process.argv.slice(2));const cmd=o._[0]||"help";
+  if(cmd==="help"||o.help){process.stdout.write(HELP+"\n");return}
+  if(cmd==="schema")return out({profile:SCHEMA},o);
+  if(cmd==="presets")return out(Object.fromEntries(Object.entries(core.PRESETS).map(([k,v])=>[k,{...v,type:core.PRESET_TYPE[k]}])),o);
+  const p=loadProfile(o);const plan=core.buildPlan(p);
+  if(cmd==="plan")return out({...core.planToJSON(p,plan),checks:core.verifyPlan(p,plan)},o);
+  if(cmd==="csv"){if(!o.out)fail("csv needs --out FILE");let sc=null;if(o.scripts){{const raw=JSON.parse(fs.readFileSync(o.scripts,"utf8"));sc=core.parseScripts(Array.isArray(raw)?raw:raw.scripts)}}
+    fs.writeFileSync(o.out,toCsv(p,plan,sc));process.stdout.write(JSON.stringify({written:o.out,rows:plan.total})+"\n");return}
+  const weeks=weekList(o,plan.weeks.length);const W=plan.weeks.filter(w=>weeks.includes(+w.wn));
+  if(cmd==="prompt")return out({weeks:W.map(w=>({week:w.wn,postIds:w.posts.map(x=>x.id),prompt:core.promptFor(p,[w])}))},o);
+  if(cmd==="verify"){if(!o.scripts)fail("verify needs --scripts FILE");let sc;try{{const raw=JSON.parse(fs.readFileSync(o.scripts,"utf8"));sc=core.parseScripts(Array.isArray(raw)?raw:raw.scripts)}}catch(e){fail("Can't read scripts: "+e.message)}
+    const ids=new Set(sc.map(s=>s.id));const wk=o.weeks?weeks:plan.weeks.filter(w=>w.posts.some(x=>ids.has(x.id))).map(w=>+w.wn);
+    const checks=core.verifyScripts(p,plan,wk,sc);return out({weeks:wk,counts:summarizeChecks(checks),checks},o)}
+  if(cmd==="scripts"){
+    const llm=o.llm||(process.env.ANTHROPIC_API_KEY?"api":"claude-cli");const call=llm==="api"?callApi:llm==="claude-cli"?callClaudeCli:null;
+    if(!call)fail("Unknown --llm. Use api or claude-cli");
+    const all=[],errors=[];
+    for(const w of W){
+      process.stderr.write("Writing week "+w.wn+"...\n");
+      try{const text=await call(core.promptFor(p,[w]),o.model);all.push(...core.parseScripts(text))}
+      catch(e){errors.push({week:w.wn,error:e.message})}
+    }
+    const checks=core.verifyScripts(p,plan,weeks,all);
+    return out({llm,model:o.model||null,weeks,errors,counts:summarizeChecks(checks),checks,scripts:all},o);
+  }
+  fail("Unknown command '"+cmd+"'. Run: node planner.js help");
+})().catch(e=>fail(e.message));

@@ -1,0 +1,53 @@
+{
+  "name": "Luca's Pizzeria",
+  "what": "Wood-fired pizza, dine-in and delivery",
+  "audience": "b2c",
+  "scope": "local",
+  "location": "Hamburg-Altona",
+  "ticket": 28,
+  "currency": "EUR",
+  "freq": "weekly",
+  "cycle": "same",
+  "ideal": "Families and office workers within 3 km who want a quick, good dinner or lunch and search 'pizza near me'.",
+  "offer": "Free tiramisu with your first online order",
+  "lead": "First order using the code",
+  "dest": "https://example.com/order",
+  "prefix": "LUCA",
+  "keyword": "MENU",
+  "questions": [
+    "Do you deliver to my street?",
+    "How long does delivery take?",
+    "Do you have vegan or gluten-free pizza?",
+    "Why is wood-fired pizza more expensive?",
+    "Can I book a table for a group?",
+    "Do you do catering for office lunches?",
+    "What is your most popular pizza?",
+    "Is the dough made fresh every day?"
+  ],
+  "peaks": [
+    11,
+    5,
+    6
+  ],
+  "lows": [
+    0,
+    1
+  ],
+  "events": [
+    "02-14 Valentine's Day",
+    "06-14 Summer terrace opening",
+    "12-24 Christmas Eve",
+    "12-31 New Year's Eve"
+  ],
+  "channels": [
+    "instagram",
+    "tiktok",
+    "gbp",
+    "whatsapp",
+    "facebook"
+  ],
+  "capacity": 7,
+  "language": "English",
+  "type": "food",
+  "start": "2027-01-04"
+}
