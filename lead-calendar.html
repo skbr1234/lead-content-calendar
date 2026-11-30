@@ -7,7 +7,7 @@
 :root{
   --bg:#f3f4f1; --panel:#ffffff; --ink:#1b2220; --muted:#5d6763; --line:#dfe3de; --soft:#eaede8;
   --accent:#2a46c9; --accent-ink:#ffffff; --warn:#a85a00; --warn-bg:#fff3e0;
-  --t-problem:#c23a5b; --t-proof:#1f8a55; --t-process:#2f6fc0; --t-objection:#b07400; --t-offer:#7a3fc2;
+  --t-problem:#c23a5b; --t-proof:#1f8a55; --t-process:#2f6fc0; --t-objection:#b07400; --t-offer:#7a3fc2; --t-day:#c2410c;
   --peak:#e0662f; --pre:#e9a96f; --low:#9fb3c8; --norm:#c9cfc8;
   --f-display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
   --f-body:"IBM Plex Sans",ui-sans-serif,system-ui,sans-serif;
@@ -16,12 +16,12 @@
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#131817; --panel:#1b2120; --ink:#e7ece9; --muted:#9aa5a0; --line:#2c3533; --soft:#232b29;
   --accent:#8ea2ff; --accent-ink:#0d1330; --warn:#f2b45c; --warn-bg:#2d2414;
-  --t-problem:#ff7f9c; --t-proof:#5fd394; --t-process:#7ab2ff; --t-objection:#f0bf55; --t-offer:#c49bff;
+  --t-problem:#ff7f9c; --t-proof:#5fd394; --t-process:#7ab2ff; --t-objection:#f0bf55; --t-offer:#c49bff; --t-day:#ff9a5c;
   --peak:#ff8a52; --pre:#c98a50; --low:#5f7a96; --norm:#3d4744; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#131817; --panel:#1b2120; --ink:#e7ece9; --muted:#9aa5a0; --line:#2c3533; --soft:#232b29;
   --accent:#8ea2ff; --accent-ink:#0d1330; --warn:#f2b45c; --warn-bg:#2d2414;
-  --t-problem:#ff7f9c; --t-proof:#5fd394; --t-process:#7ab2ff; --t-objection:#f0bf55; --t-offer:#c49bff;
+  --t-problem:#ff7f9c; --t-proof:#5fd394; --t-process:#7ab2ff; --t-objection:#f0bf55; --t-offer:#c49bff; --t-day:#ff9a5c;
   --peak:#ff8a52; --pre:#c98a50; --low:#5f7a96; --norm:#3d4744; color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -132,6 +132,17 @@ details.more fieldset+fieldset{margin-top:14px}
 .status{font-size:12px;color:var(--muted)}
 .err{color:var(--t-problem)}
 details summary{cursor:pointer;font-weight:500}
+.dtable{width:100%;border-collapse:collapse;font-size:13px}
+.dtable th,.dtable td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.dtable th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+.dtable tr.nofit td{color:var(--muted)}
+.dtable .d{font-family:var(--f-mono);white-space:nowrap}
+.dscroll{overflow-x:auto}
+.dbar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-bottom:10px}
+.dbar label{flex:0 1 180px}
+.tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:4px;background:var(--soft);color:var(--muted);margin:1px 4px 1px 0}
+.tag.no{background:var(--warn-bg);color:var(--warn)}
+.pdate{font-size:12px;color:var(--t-day);font-weight:600}
 .prompt{white-space:pre-wrap;font-family:var(--f-mono);font-size:11.5px;max-height:220px;overflow:auto;background:var(--soft);padding:8px;border-radius:6px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -143,6 +154,7 @@ details summary{cursor:pointer;font-weight:500}
       <p class="sub">A 52-week posting plan built from how your customers buy. Every post moves someone one step toward your entry offer and carries a code or link, so you can count leads instead of likes.</p>
     </div>
     <div class="btns">
+      <button type="button" id="newBtn" hidden>New client</button>
       <button type="button" id="redoBtn" hidden>Answer the questions again</button>
       <button type="button" id="exportBtn">Export CSV</button>
     </div>
@@ -187,6 +199,16 @@ details summary{cursor:pointer;font-weight:500}
           <label><span><span class="step">3</span>Your first-step offer</span><small>Small and risk-free: a free check, a sample, a discount on the first order</small><input id="offer"></label>
           <label><span><span class="step">4</span>Where leads should go</span><small>Booking page, order link or WhatsApp link</small><input id="dest" type="url" placeholder="https://"></label>
           <label><span><span class="step">5</span>Questions customers ask you</span><small>One per line. Optional, but these make the posts sound like you.</small><textarea id="questions" rows="4"></textarea></label>
+          <label><span><span class="step">6</span>Which posts to plan</span>
+            <select id="mode">
+              <option value="growth">Growth plan only (lead posts every week)</option>
+              <option value="both">Growth plan plus important days</option>
+              <option value="days">Important days only (holidays, festivals, shopping days)</option>
+            </select></label>
+          <div class="row2">
+            <label><span><span class="step">7</span>Country</span><select id="country"></select></label>
+            <label>Closed on<div class="chips" id="closedDays"></div></label>
+          </div>
         </fieldset>
         <details class="more" id="more">
           <summary>More settings <span class="hint">(optional)</span></summary>
@@ -301,16 +323,30 @@ details summary{cursor:pointer;font-weight:500}
         <p class="status" id="aiStatus"></p>
         <div id="weeks"></div>
       </section>
+
+      <section class="panel" aria-labelledby="daysH">
+        <h2 id="daysH">Important days</h2>
+        <p class="hint" style="margin-top:0">National holidays, festivals, shopping days and pop-culture days. Grey rows don't fit this business; “No promo” days are somber and never get a post.</p>
+        <div class="dbar">
+          <label>Country<select id="dCountry"></select></label>
+          <label>Year<select id="dYear"></select></label>
+          <label>Show<select id="dShow"><option value="fit">Days that fit this business</option><option value="all">All days</option></select></label>
+        </div>
+        <div class="dscroll"><table class="dtable"><thead><tr><th>Date</th><th>Day</th><th>Type</th><th>Post idea</th></tr></thead><tbody id="dBody"></tbody></table></div>
+      </section>
     </main>
   </div>
 </div>
 
+<script src="days/DE.js"></script>
+<script src="days/US.js"></script>
 <script src="planner-core.js"></script>
 <script>
 (function(){
 "use strict";
 const $=id=>document.getElementById(id);
-const {MONTHS,TYPES,TKEYS,CHANNELS,PRESETS,TYPE_DEFAULTS,PRESET_TYPE,FIELDS,CH_ROLE,nextMonday,iso,parseISO,fmtDay,clamp,consideration,channelWeight,buildPlan,flags,parseScripts,verifyScripts}=window.PlannerCore;
+const {MONTHS,TYPES,TKEYS,CHANNELS,PRESETS,TYPE_DEFAULTS,PRESET_TYPE,FIELDS,CH_ROLE,nextMonday,iso,parseISO,fmtDay,clamp,consideration,channelWeight,buildPlan,flags,parseScripts,verifyScripts,countries,daysForYear,closedDays,WEEKDAYS}=window.PlannerCore;
+const COUNTRIES=countries();
 
 /* ---------- storage (per-viewer convenience only) ---------- */
 const KEY="lead-calendar:v1";
@@ -329,15 +365,22 @@ function buildChips(){
   mk($("peaks"),"peaks",MONTHS.map((m,i)=>[i,m]));
   mk($("lows"),"lows",MONTHS.map((m,i)=>[i,m]));
   mk($("channels"),"channels",Object.entries(CHANNELS));
+  mk($("closedDays"),"closedDays",[1,2,3,4,5,6,0].map(i=>[i,WEEKDAYS[i]]));
+  const cs=$("country");cs.textContent="";cs.append(new Option("None",""));COUNTRIES.forEach(c=>cs.append(new Option(c.en,c.code)));
+  const dc=$("dCountry");dc.textContent="";COUNTRIES.forEach(c=>dc.append(new Option(c.en,c.code)));
+  const dy=$("dYear");dy.textContent="";const now=new Date(),y0=now.getFullYear();for(let y=y0;y<=y0+3;y++)dy.append(new Option(String(y),String(y)));dy.value=String(now.getMonth()>=9?y0+1:y0);
 }
 function writeForm(p){
   FIELDS.forEach(k=>{if($(k))$(k).value=p[k]??""});
   document.querySelectorAll('input[name="peaks"]').forEach(x=>x.checked=(p.peaks||[]).includes(+x.value));
   document.querySelectorAll('input[name="lows"]').forEach(x=>x.checked=(p.lows||[]).includes(+x.value));
   document.querySelectorAll('input[name="channels"]').forEach(x=>x.checked=(p.channels||[]).includes(x.value));
+  const cd=closedDays(p);document.querySelectorAll('input[name="closedDays"]').forEach(x=>x.checked=cd.includes(+x.value));
+  $("mode").value=p.mode||"growth";
 }
 function readForm(){
-  const p={};FIELDS.forEach(k=>p[k]=$(k).value);
+  const p={};FIELDS.forEach(k=>{if($(k)&&"value" in $(k))p[k]=$(k).value});
+  p.closedDays=[...document.querySelectorAll('input[name="closedDays"]:checked')].map(x=>+x.value);
   p.ticket=+p.ticket||0;p.capacity=+p.capacity||0;
   p.peaks=[...document.querySelectorAll('input[name="peaks"]:checked')].map(x=>+x.value);
   p.lows=[...document.querySelectorAll('input[name="lows"]:checked')].map(x=>+x.value);
@@ -351,11 +394,13 @@ function render(){
   PLAN=buildPlan(P);
   $("exTag").hidden=!IS_EXAMPLE;
   $("sName").textContent=P.name||"your business";
-  const s=$("sCount");s.textContent="";s.append(String(PLAN.n),el("small",null," posts / week · "+PLAN.total+" in the year"));
+  const s=$("sCount");s.textContent="";
+  if(PLAN.mode==="days")s.append(String(PLAN.total),el("small",null," important-day posts in the year"));
+  else s.append(String(PLAN.n),el("small",null," posts / week · "+PLAN.total+" in the year"+(PLAN.totals.day?" · "+PLAN.totals.day+" on important days":"")));
   $("sArch").textContent=PLAN.arch.name;
   $("sArchWhy").textContent=PLAN.arch.why;
   const bar=$("sMixBar"),leg=$("sMix");bar.textContent="";leg.textContent="";
-  TKEYS.forEach(k=>{const pct=PLAN.total?PLAN.totals[k]/PLAN.total:0;
+  TKEYS.concat(PLAN.totals.day?["day"]:[]).forEach(k=>{const pct=PLAN.total?PLAN.totals[k]/PLAN.total:0;
     const seg=el("span");seg.style.background="var(--t-"+k+")";seg.style.width=(pct*100)+"%";seg.title=TYPES[k].label;bar.append(seg);
     const d=el("i","dot");d.style.background="var(--t-"+k+")";
     const lab=el("span");lab.append(el("b",null,TYPES[k].label+" "));lab.append(el("span","hint",TYPES[k].job));
@@ -366,7 +411,7 @@ function render(){
   const fl=$("flags");fl.textContent="";flags(PLAN,P).forEach(t=>fl.append(el("li",null,t)));
   // year
   const yb=$("yearBars"),yl=$("yearLabels");yb.textContent="";yl.textContent="";
-  const max=Math.max(...PLAN.weeks.map(w=>w.count));
+  const max=Math.max(1,...PLAN.weeks.map(w=>w.count));
   PLAN.weeks.forEach(w=>{const b=el("button","wk "+w.season);b.type="button";b.style.height=(20+80*w.count/max)+"%";
     b.title="Week "+w.wn+" · "+fmtDay(w.start)+" · "+w.count+" posts · "+({peak:"busy",pre:"build-up",low:"quiet",norm:"normal"}[w.season]);
     b.setAttribute("aria-label",b.title);
@@ -376,7 +421,24 @@ function render(){
     yl.append(el("span",null,w.wim===0?MONTHS[w.month]:""))});
   CUR_MONTH=clamp(CUR_MONTH,0,PLAN.months.length-1);
   renderMonth();
+  if(P.country&&!DAYS_TOUCHED)$("dCountry").value=P.country;
+  renderDays();
 }
+let DAYS_TOUCHED=false;
+const CAT_LABEL={public:"Public holiday",cultural:"Cultural",religious:"Religious",shopping:"Shopping / business",popculture:"Pop culture",sports:"Sports",awareness:"Awareness day"};
+function renderDays(){
+  const code=$("dCountry").value,year=+$("dYear").value,all=$("dShow").value==="all";
+  const body=$("dBody");body.textContent="";if(!code)return;
+  const list=daysForYear(code,year,P);
+  list.forEach(d=>{const fit=d.applies&&!d.quiet;if(!all&&!fit)return;
+    const tr=el("tr",fit?"":"nofit");
+    tr.append(el("td","d",WEEKDAYS[d.date.getDay()]+" "+fmtDay(d.date)+(d.approx?" ≈":"")));
+    const n=el("td");n.append(el("b",null,d.name));if(d.en&&d.en!==d.name)n.append(el("div","hint",d.en));tr.append(n);
+    const t=el("td");t.append(el("span","tag",CAT_LABEL[d.cat]||d.cat));t.append(el("span","tag","★".repeat(d.imp)));if(d.quiet)t.append(el("span","tag no","No promo"));tr.append(t);
+    tr.append(el("td",null,d.idea));body.append(tr)});
+  if(!body.children.length){const tr=el("tr");const td=el("td",null,"No days to show.");td.colSpan=4;tr.append(td);body.append(tr)}
+}
+["dCountry","dYear","dShow"].forEach(id=>$(id).addEventListener("change",()=>{DAYS_TOUCHED=true;renderDays()}));
 function renderMonth(){
   const tabs=$("mtabs");tabs.textContent="";
   PLAN.months.forEach((m,i)=>{const b=el("button",null,MONTHS[m.month]+" "+String(Math.floor(m.mk/12)).slice(2));b.type="button";b.setAttribute("role","tab");
@@ -391,6 +453,7 @@ function renderMonth(){
     h.append(el("span","wn","Week "+w.wn),el("span",null,fmtDay(w.start)+" to "+fmtDay(w.end)));
     if(w.season!=="norm")h.append(el("span","pill "+w.season,{peak:"Busy",pre:"Build-up",low:"Quiet"}[w.season]));
     w.events.forEach(e=>h.append(el("span","pill",e.label)));
+    (w.noPromo||[]).forEach(e=>{const t=el("span","tag no","No promo: "+e.name+" "+fmtDay(parseISO(e.date)));t.title="Somber day. Pause ads and offer posts that day.";h.append(t)});
     const cd=el("span","hint");cd.append("Tracking code ",el("span","code",w.code));h.append(cd);
     const wb=el("button",null,"Write this week");wb.type="button";wb.onclick=()=>writeWeeks([w]);wb.className="aiBtn";h.append(wb);
     sec.append(h);
@@ -408,7 +471,9 @@ function renderMonth(){
 function renderPost(x){
   const d=el("article","post");d.style.setProperty("--tc","var(--t-"+x.type+")");
   const top=el("div","ptop");top.append(el("span","ptype",TYPES[x.type].label),el("span","pfmt",x.format+" · "+CHANNELS[x.primary]+(x.also.length?" + "+x.also.map(c=>CHANNELS[c]).join(", "):"")));
-  d.append(top,el("div","ptopic",x.topic));
+  d.append(top);
+  if(x.day){const pd=parseISO(x.date),dd=parseISO(x.day.date);d.append(el("div","pdate","Post on "+WEEKDAYS[pd.getDay()]+" "+fmtDay(pd)+(x.date!==x.day.date?" · day is "+WEEKDAYS[dd.getDay()]+" "+fmtDay(dd):"")+(x.day.closedOnDay?" · you're closed that day":"")))}
+  d.append(el("div","ptopic",x.topic));
   const sc=SCRIPTS[x.id];
   if(sc&&sc.sig===sigOf(x)){
     const box=el("div","script");box.append(el("b",null,sc.hook||""));box.append(document.createTextNode(sc.script||""));
@@ -462,9 +527,9 @@ $("stopBtn").onclick=()=>ctl&&ctl.abort();
 
 /* ---------- export ---------- */
 function csv(){
-  const rows=[["Week","Start","Month theme","Season","Type","Format","Main channel","Also post to","Topic","Hook","Script","Caption","Call to action","Tracking code","Tracked link"]];
+  const rows=[["Week","Start","Post on","Important day","Month theme","Season","Type","Format","Main channel","Also post to","Topic","Hook","Script","Caption","Call to action","Tracking code","Tracked link"]];
   PLAN.months.forEach(m=>m.weeks.forEach(w=>w.posts.forEach(x=>{const s=SCRIPTS[x.id]&&SCRIPTS[x.id].sig===sigOf(x)?SCRIPTS[x.id]:null;
-    rows.push([w.wn,iso(w.start),m.theme,w.season,TYPES[x.type].label,x.format,CHANNELS[x.primary],x.also.map(c=>CHANNELS[c]).join("; "),x.topic,s?s.hook:x.hook,s?s.script:"",s?s.caption:"",x.cta,x.code,x.utm])})));
+    rows.push([w.wn,iso(w.start),x.date||"",x.day?x.day.name+" ("+x.day.date+")":"",m.theme,w.season,TYPES[x.type].label,x.format,CHANNELS[x.primary],x.also.map(c=>CHANNELS[c]).join("; "),x.topic,s?s.hook:x.hook,s?s.script:"",s?s.caption:"",x.cta,x.code,x.utm])})));
   return rows.map(r=>r.map(v=>{v=String(v??"");return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(",")).join("\n");
 }
 $("exportBtn").onclick=async()=>{
@@ -504,13 +569,18 @@ const STEPS=[
   {key:"questions",q:"What do customers ask you most?",help:"One question per line. These become your post topics, so real questions from calls, messages and reviews work best.",kind:"area",rows:6,required:false},
   {key:"facts",q:"Which facts may posts mention?",help:"Opening hours, phone, prices, address. One per line. Posts state only these; anything else is left as a [gap] for you to fill.",kind:"area",rows:5,required:false},
   {key:"language",q:"Which language should posts be in?",kind:"options",options:()=>[["English","English"],["Deutsch","Deutsch"],["Español","Español"],["Français","Français"],["Türkçe","Türkçe"]],other:true,required:true},
+  {key:"country",q:"Which country is the business in?",help:"Used for holidays, festivals and shopping days like Black Friday. National days only.",kind:"options",
+    options:()=>COUNTRIES.map(c=>[c.code,c.en]).concat([["","Another country (no holiday list yet)"]]),required:false},
+  {key:"closedDays",q:"Which days are you closed?",help:"Posts about a holiday never land on a day you're closed. Tap all that apply, or skip if you're open every day.",kind:"weekdays",required:false},
+  {key:"mode",q:"Which posts should the plan include?",help:"The growth plan brings leads every week. Important-day posts use holidays and special days as a reason to buy.",kind:"options",
+    options:()=>[["both","Both: growth plan plus important days"],["growth","Growth plan only"],["days","Important days only"]],required:true},
   {key:"capacity",q:"How many posts can you really make each week?",help:"Be honest. Posting steadily at a lower number brings more customers than starting high and stopping.",kind:"options",options:()=>[[2,"2 a week"],[3,"3 a week"],[4,"4 a week"],[5,"5 a week"],[7,"Every day"]],required:true}
 ];
 const WZ={i:0,d:null};
-function showWizard(on){$("wizard").hidden=!on;$("mainGrid").hidden=on;$("redoBtn").hidden=on;$("exportBtn").hidden=on}
+function showWizard(on){$("wizard").hidden=!on;$("mainGrid").hidden=on;$("redoBtn").hidden=on;$("newBtn").hidden=on;$("exportBtn").hidden=on}
 function startWizard(fromExisting){WZ.i=0;WZ.d=fromExisting&&!IS_EXAMPLE?{...P}:{type:"",name:"",location:"",what:"",ideal:"",offer:"",dest:"",questions:"",facts:"",language:"English",capacity:3,start:nextMonday(),
-  audience:"b2c",scope:"local",ticket:50,currency:"EUR",freq:"monthly",cycle:"days",channels:["instagram","facebook","gbp"],peaks:[],lows:[],events:"",lead:"First enquiry or order",keyword:"INFO"};showWizard(true);renderStep()}
-function stepValue(st){if(st.kind==="pair")return st.fields.every(([k])=>String(WZ.d[k]||"").trim());return String(WZ.d[st.key]??"").trim()}
+  audience:"b2c",scope:"local",ticket:50,currency:"EUR",freq:"monthly",cycle:"days",channels:["instagram","facebook","gbp"],peaks:[],lows:[],events:"",lead:"First enquiry or order",keyword:"INFO",country:"",closedDays:[],mode:"both"};showWizard(true);renderStep()}
+function stepValue(st){if(st.kind==="weekdays")return closedDays(WZ.d).length?"1":"";if(st.kind==="pair")return st.fields.every(([k])=>String(WZ.d[k]||"").trim());return String(WZ.d[st.key]??"").trim()}
 function renderStep(){
   const st=STEPS[WZ.i],card=$("wzCard");card.textContent="";
   $("wzCount").textContent="Question "+(WZ.i+1)+" of "+STEPS.length+(st.required?"":" · optional");
@@ -527,6 +597,11 @@ function renderStep(){
     card.append(box);
     if(st.other){const o=el("input");o.id="wz-other";o.placeholder="Other language";const known=st.options().some(([v])=>v===WZ.d[st.key]);if(!known)o.value=WZ.d[st.key]||"";
       o.addEventListener("input",()=>{WZ.d[st.key]=o.value;upd()});card.append(o)}
+  }else if(st.kind==="weekdays"){
+    const box=el("div","wz-opts");const cur=new Set(closedDays(WZ.d));
+    [1,2,3,4,5,6,0].forEach(i=>{const b=el("button","wz-opt",["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][i]);b.type="button";b.setAttribute("aria-pressed",String(cur.has(i)));
+      b.onclick=()=>{cur.has(i)?cur.delete(i):cur.add(i);WZ.d.closedDays=[...cur];b.setAttribute("aria-pressed",String(cur.has(i)))};box.append(b)});
+    card.append(box);
   }else if(st.kind==="pair"){
     const row=el("div","row2");st.fields.forEach(([k,l],j)=>{const i=bind(el("input"),k);i.id="wz-"+k;i.placeholder=l;i.setAttribute("aria-label",l);row.append(i);if(j===0)focusEl=i});card.append(row);
   }else{
@@ -566,6 +641,10 @@ function finishWizard(){
 $("wzCard").addEventListener("submit",e=>{e.preventDefault();const st=STEPS[WZ.i];if(st.required&&!stepValue(st))return;next()});
 $("wzExample").onclick=()=>{P={...PRESETS.food,type:"food",start:nextMonday()};IS_EXAMPLE=true;WZ_DONE=true;$("preset").value="food";writeForm(P);save();render();showWizard(false)};
 $("redoBtn").onclick=()=>startWizard(true);
+// New client: wipe everything from the last client (answers, scripts, saved data) and start blank
+$("newBtn").onclick=()=>{if(!window.confirm("Start a new client? This clears the current answers and scripts from this browser. Export the CSV first if you need it."))return;
+  try{localStorage.removeItem(KEY)}catch(e){}
+  SCRIPTS={};CUR_MONTH=0;SEL_WEEK=null;IS_EXAMPLE=false;WZ_DONE=false;$("desc").value="";$("aiFillStatus").textContent="";$("aiStatus").textContent="";DAYS_TOUCHED=false;startWizard(false)};
 if(WZ_DONE)showWizard(false);else startWizard(false);
 
 (async()=>{try{SAMPLE=window.claude?await claude.use("sample"):null}catch(e){SAMPLE=null}SAMPLE_CHECKED=true;$("aiBox").hidden=!SAMPLE;renderMonth();if(!$("wizard").hidden&&WZ.i===0)renderStep()})();

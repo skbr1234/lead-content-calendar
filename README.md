@@ -19,6 +19,36 @@ node planner.js csv     --profile profiles/example-pizzeria.json --scripts run.j
 
 Every command prints JSON. Errors print `{"error": "..."}` and exit with code 1.
 
+## Important days (holidays, festivals, shopping days)
+
+Each country has one data file in `days/`: `DE.js` (Germany) and `US.js` (United States) so far. National days only, no state holidays.
+
+```bash
+node planner.js countries
+node planner.js days --country DE --year 2027                       # the full list
+node planner.js days --country DE --year 2027 --profile client.json # marks which fit this business
+node planner.js plan --profile client.json --mode days              # only important-day posts
+node planner.js plan --profile client.json --mode both              # growth plan + important days
+```
+
+Profile fields: `country` (e.g. `DE`), `closedDays` (e.g. `["Wed"]`), `mode` (`growth`, `days` or `both`).
+
+How it works:
+
+- Dates are worked out for each year: fixed dates, Easter-based dates (Karneval, Pfingsten), "2nd Sunday of May" rules, and listed dates for lunar holidays (Ramadan, Eid, Hanukkah), which are marked as approximate.
+- Each day has a mood. Somber days (Karfreitag, Volkstrauertag, Totensonntag, MLK Day) are marked **no promo**: they never get a post, and the plan warns you to pause ads that day.
+- Days are filtered by business type, and some by what the business sells (Pizza Day only for pizza, Coffee Day only for cafés).
+- A day post that would land on a closed day moves to the open day before it. Small days that fall on a closed day are dropped.
+- In `both` mode, day posts replace growth posts in their week, so the number of posts per week stays the same.
+- Public holidays: scripts never claim the business is open; they leave `[opening hours on the holiday]` to fill in.
+
+**Add a country:** copy `days/US.js` to `days/XX.js` (two-letter code), change the list, and add `<script src="days/XX.js"></script>` to `lead-calendar.html`. The CLI finds new files on its own.
+
+## One client at a time
+
+- Web page: press **New client** before starting another business. It clears the answers, scripts and saved data in the browser.
+- CLI: one profile file per client, and one run folder per client and date (for example `clients/<client>/run-2026-11-30/`). Nothing is cached between runs. Keep client folders outside this repository.
+
 ## Writing scripts
 
 `scripts` needs a model:
@@ -37,6 +67,7 @@ An agent that has its own model can skip both: run `prompt --weeks 1-4`, answer 
 - Hook length, hashtags, format (slides, shot notes) and video length.
 - Batch problems: too many question hooks, the same fact repeated in many posts, posts that send people to a delivery platform where codes can't be tracked.
 - Placeholders left for the business to fill in.
+- Important-day posts: the day is named, and somber days carry no sales language.
 
 `verify` cannot judge whether a script is persuasive or true to the brand. A person still reads every script before it is posted.
 

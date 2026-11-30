@@ -11,7 +11,14 @@ const HELP=`Lead Content Calendar CLI
 Commands (all print JSON to stdout; errors print {"error":...} and exit 1):
   schema                         Profile fields and what they mean
   presets                        Example profiles you can start from
-  plan     --profile FILE        52-week plan: rhythm, mix, channels, every post slot
+  countries                      Countries that have a list of important days
+  days     --country DE [--year 2027] [--profile FILE]
+                                 Important days of that year (holidays, cultural, shopping,
+                                 pop culture). With a profile: marks which fit the business
+  plan     --profile FILE [--mode growth|days|both]
+                                 52-week plan: rhythm, mix, channels, every post slot.
+                                 growth = lead posts only, days = important-day posts only,
+                                 both = growth plan with important-day posts swapped in
   prompt   --profile FILE --weeks 1-4
                                  The exact script-writing prompt per week (for agents
                                  that want to write the scripts with their own model)
@@ -40,7 +47,10 @@ const SCHEMA={
   questions:"Real customer questions, one per line",facts:"Confirmed facts the scripts may state (hours, phone, prices), one per line. Anything else becomes a [placeholder].",
   peaks:"Busy months, array of 0-11 (0 = Jan)",lows:"Quiet months, array of 0-11",events:"Key dates, one per line as MM-DD Name",
   channels:"Array of instagram|tiktok|facebook|linkedin|gbp|youtube|pinterest|whatsapp",capacity:"Posts the team can really make per week",
-  start:"First Monday, YYYY-MM-DD",language:"Script language, e.g. Deutsch or English"
+  start:"First Monday, YYYY-MM-DD",language:"Script language, e.g. Deutsch or English",
+  country:"Country code for important days, e.g. DE or US (see 'countries'). National days only.",
+  closedDays:"Weekdays the business is closed, e.g. [\"Wed\"]. Day posts never land on these.",
+  mode:"growth (default) | days (important-day posts only) | both"
 };
 
 function args(argv){const o={_:[]};for(let i=0;i<argv.length;i++){const a=argv[i];if(a.startsWith("--")){const k=a.slice(2);const v=argv[i+1]&&!argv[i+1].startsWith("--")?argv[++i]:true;o[k]=v}else o._.push(a)}return o}
@@ -55,6 +65,7 @@ function loadProfile(o){
   if(Array.isArray(p.questions))p.questions=p.questions.join("\n");
   if(Array.isArray(p.facts))p.facts=p.facts.join("\n");
   if(Array.isArray(p.events))p.events=p.events.join("\n");
+  if(p.mode&&!["growth","days","both"].includes(p.mode))fail("mode must be growth, days or both");
   const miss=["name","offer","dest"].filter(k=>!p[k]);if(miss.length)fail("Profile is missing: "+miss.join(", "));
   return p;
 }
@@ -82,9 +93,9 @@ function callClaudeCli(prompt,model){
 }
 function toCsv(p,plan,scripts){
   const by=Object.fromEntries((scripts||[]).map(s=>[s.id,s]));
-  const rows=[["Week","Start","End","Month theme","Season","Post type","Format","Main channel","Also post to","Topic","Hook","Script","Caption","Call to action","Tracking code","Tracked link"]];
+  const rows=[["Week","Start","End","Post on","Important day","Month theme","Season","Post type","Format","Main channel","Also post to","Topic","Hook","Script","Caption","Call to action","Tracking code","Tracked link"]];
   plan.months.forEach(m=>m.weeks.forEach(w=>w.posts.forEach(x=>{const s=by[x.id];
-    rows.push([w.wn,core.iso(w.start),core.iso(w.end),m.theme,w.season,core.TYPES[x.type].label,x.format,core.CHANNELS[x.primary],x.also.map(c=>core.CHANNELS[c]).join("; "),x.topic,s?s.hook:x.hook,s?s.script:"",s?s.caption:"",x.cta,x.code,x.utm])})));
+    rows.push([w.wn,core.iso(w.start),core.iso(w.end),x.date||"",x.day?x.day.name+" ("+x.day.date+")":"",m.theme,w.season,core.TYPES[x.type].label,x.format,core.CHANNELS[x.primary],x.also.map(c=>core.CHANNELS[c]).join("; "),x.topic,s?s.hook:x.hook,s?s.script:"",s?s.caption:"",x.cta,x.code,x.utm])})));
   return "﻿"+rows.map(r=>r.map(v=>{v=String(v??"");return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(",")).join("\n");
 }
 function summarizeChecks(checks){const c={error:0,warn:0,info:0};checks.forEach(x=>c[x.severity]++);return c}
@@ -94,7 +105,17 @@ function summarizeChecks(checks){const c={error:0,warn:0,info:0};checks.forEach(
   if(cmd==="help"||o.help){process.stdout.write(HELP+"\n");return}
   if(cmd==="schema")return out({profile:SCHEMA},o);
   if(cmd==="presets")return out(Object.fromEntries(Object.entries(core.PRESETS).map(([k,v])=>[k,{...v,type:core.PRESET_TYPE[k]}])),o);
-  const p=loadProfile(o);const plan=core.buildPlan(p);
+  if(cmd==="countries")return out({countries:core.countries()},o);
+  if(cmd==="days"){
+    let p={};if(o.profile||o.preset)p=loadProfile(o);
+    const country=String(o.country||p.country||"");if(!country)fail("days needs --country CODE (see 'countries')");
+    if(!core.countryData(country))fail("No list of important days for '"+country+"'. Known: "+core.countries().map(c=>c.code).join(", "));
+    const year=+(o.year||new Date().getFullYear());
+    const list=core.daysForYear(country,year,p).map(d=>({date:core.iso(d.date),weekday:core.WEEKDAYS[d.date.getDay()],name:d.name,en:d.en,category:d.cat,importance:d.imp,
+      mood:d.mood,noPromo:d.quiet||undefined,approxDate:d.approx||undefined,idea:d.idea,...(o.profile||o.preset?{fitsBusiness:d.applies&&!d.quiet}:{})}));
+    return out({country:country.toUpperCase(),year,count:list.length,days:list},o);
+  }
+  const p=loadProfile(o);if(o.mode)p.mode=o.mode;if(o.country)p.country=o.country;const plan=core.buildPlan(p);
   if(cmd==="plan")return out({...core.planToJSON(p,plan),checks:core.verifyPlan(p,plan)},o);
   if(cmd==="csv"){if(!o.out)fail("csv needs --out FILE");let sc=null;if(o.scripts){{const raw=JSON.parse(fs.readFileSync(o.scripts,"utf8"));sc=core.parseScripts(Array.isArray(raw)?raw:raw.scripts)}}
     fs.writeFileSync(o.out,toCsv(p,plan,sc));process.stdout.write(JSON.stringify({written:o.out,rows:plan.total})+"\n");return}

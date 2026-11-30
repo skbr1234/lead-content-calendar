@@ -1,0 +1,88 @@
+/* Important days: Germany.
+   Each entry: id, name (German), en (English), cat (public|cultural|shopping|popculture|sports|religious|awareness),
+   when (date rule, see resolveDay in planner-core.js), fit (business types it suits),
+   imp (1 nice to have, 2 worth a post, 3 big), mood ("somber" = sad or solemn day: shown as "no promo", never gets a post, and the plan warns against ads that day; default is celebratory), closed (many businesses closed),
+   lead (post this many days before), approx (date can shift by a day), idea (post idea),
+   match (optional: words, as a regex, that must appear in what the business sells, e.g. "pizz" for Pizza Day). */
+(function(root){
+const DE={
+  code:"DE",name:"Deutschland",en:"Germany",language:"Deutsch",
+  days:[
+  // Public holidays
+  {id:"neujahr",name:"Neujahr",en:"New Year's Day",cat:"public",when:{fixed:[1,1]},fit:["all"],imp:3,closed:"most",idea:"New year, fresh start; for food: the hangover meal"},
+  {id:"karfreitag",name:"Karfreitag",en:"Good Friday",cat:"public",when:{easter:-2},fit:["all"],imp:2,mood:"somber",closed:"most",idea:"Silent holiday: no party or sales tone. Opening hours only, or skip"},
+  {id:"ostersonntag",name:"Ostersonntag",en:"Easter Sunday",cat:"religious",when:{easter:0},fit:["all"],imp:3,closed:"most",idea:"Easter greetings, family time, Easter specials"},
+  {id:"ostermontag",name:"Ostermontag",en:"Easter Monday",cat:"public",when:{easter:1},fit:["b2c"],imp:2,closed:"most",idea:"Long weekend, lazy day, no cooking"},
+  {id:"tag-der-arbeit",name:"Tag der Arbeit",en:"Labour Day",cat:"public",when:{fixed:[5,1]},fit:["all"],imp:2,closed:"most",idea:"Day off, first barbecue or outing of the year"},
+  {id:"himmelfahrt",name:"Christi Himmelfahrt / Vatertag",en:"Ascension Day / Father's Day",cat:"public",when:{easter:39},fit:["all"],imp:3,closed:"most",idea:"Father's Day in Germany: groups of friends, outings, food and drink"},
+  {id:"pfingstsonntag",name:"Pfingstsonntag",en:"Whit Sunday",cat:"religious",when:{easter:49},fit:["b2c"],imp:1,closed:"most",idea:"Long weekend"},
+  {id:"pfingstmontag",name:"Pfingstmontag",en:"Whit Monday",cat:"public",when:{easter:50},fit:["b2c"],imp:2,closed:"most",idea:"Long weekend, day trips"},
+  {id:"einheit",name:"Tag der Deutschen Einheit",en:"German Unity Day",cat:"public",when:{fixed:[10,3]},fit:["all"],imp:2,closed:"most",idea:"Day off; keep it light and local"},
+  {id:"weihnachten-1",name:"1. Weihnachtstag",en:"Christmas Day",cat:"public",when:{fixed:[12,25]},fit:["all"],imp:3,closed:"most",idea:"Christmas greetings, thank customers"},
+  {id:"weihnachten-2",name:"2. Weihnachtstag",en:"Boxing Day",cat:"public",when:{fixed:[12,26]},fit:["b2c"],imp:2,closed:"most",idea:"Too much family food: something different"},
+  {id:"frauentag",name:"Internationaler Frauentag",en:"International Women's Day",cat:"awareness",when:{fixed:[3,8]},fit:["all"],imp:2,idea:"Show the women in your team or customers."},
+  {id:"weltkindertag",name:"Weltkindertag",en:"World Children's Day",cat:"awareness",when:{fixed:[9,20]},fit:["b2c"],imp:1,idea:"Family offer, kids' menu"},
+  // Cultural and seasonal
+  {id:"valentinstag",name:"Valentinstag",en:"Valentine's Day",cat:"cultural",when:{fixed:[2,14]},fit:["food","retail","clinic","design"],imp:3,lead:3,idea:"Date night, gifts, treat each other"},
+  {id:"weiberfastnacht",name:"Weiberfastnacht",en:"Women's Carnival",cat:"cultural",when:{easter:-52},fit:["food","retail"],imp:2,idea:"Carnival starts: costumes, parties (huge in the Rhineland)"},
+  {id:"rosenmontag",name:"Rosenmontag",en:"Carnival Monday",cat:"cultural",when:{easter:-48},fit:["food","retail"],imp:2,idea:"Parade day; many offices in the Rhineland closed"},
+  {id:"aschermittwoch",name:"Aschermittwoch",en:"Ash Wednesday",cat:"cultural",when:{easter:-46},match:"fisch|fish|seafood|meeresfr",fit:["food"],imp:1,idea:"Carnival is over; fish day, start of Lent"},
+  {id:"fruehlingsanfang",name:"Frühlingsanfang",en:"First day of spring",cat:"cultural",when:{fixed:[3,20]},fit:["b2c"],imp:1,idea:"New season, spring menu or spring clean-up"},
+  {id:"zeitumstellung-sommer",name:"Zeitumstellung (Sommerzeit)",en:"Clocks go forward",cat:"popculture",when:{nth:[3,0,-1]},fit:["b2c"],imp:1,idea:"One hour less sleep; light evenings start"},
+  {id:"muttertag",name:"Muttertag",en:"Mother's Day",cat:"cultural",when:{nth:[5,0,2]},fit:["food","retail","clinic","design","coach"],imp:3,lead:4,idea:"Gift ideas, treat mum, family meal"},
+  {id:"sommeranfang",name:"Sommeranfang",en:"First day of summer",cat:"cultural",when:{fixed:[6,21]},fit:["b2c"],imp:1,idea:"Longest day, summer menu, outdoor season"},
+  {id:"oktoberfest",name:"Oktoberfest-Start",en:"Oktoberfest opens",cat:"cultural",when:{onOrAfter:[9,16,6]},fit:["food","retail"],imp:2,idea:"Bavarian themes, beer, pretzels (biggest in Bavaria)"},
+  {id:"erntedank",name:"Erntedankfest",en:"Harvest festival",cat:"cultural",when:{nth:[10,0,1]},fit:["food"],imp:1,idea:"Seasonal and regional produce"},
+  {id:"zeitumstellung-winter",name:"Zeitumstellung (Winterzeit)",en:"Clocks go back",cat:"popculture",when:{nth:[10,0,-1]},fit:["b2c"],imp:1,idea:"One extra hour; dark evenings begin"},
+  {id:"volkstrauertag",name:"Volkstrauertag",en:"National Day of Mourning",cat:"cultural",when:{weekdayBefore:[12,25,0],off:-35},fit:["all"],imp:1,mood:"somber",idea:"Somber day: no promo"},
+  {id:"totensonntag",name:"Totensonntag",en:"Sunday of the Dead",cat:"religious",when:{weekdayBefore:[12,25,0],off:-28},fit:["all"],imp:1,mood:"somber",idea:"Somber day: no promo"},
+  {id:"halloween",name:"Halloween",en:"Halloween",cat:"popculture",when:{fixed:[10,31]},fit:["food","retail","b2c"],imp:2,idea:"Costumes, spooky specials, kids"},
+  {id:"st-martin",name:"St. Martin",en:"St Martin's Day",cat:"cultural",when:{fixed:[11,11]},fit:["food","b2c"],imp:1,idea:"Lantern walks, goose, sharing"},
+  {id:"karneval-start",name:"Karnevalsauftakt 11.11.",en:"Carnival season opens",cat:"cultural",when:{fixed:[11,11]},fit:["food"],imp:1,idea:"11:11 on 11.11; big in Cologne, Düsseldorf, Mainz"},
+  {id:"advent-1",name:"1. Advent",en:"First Sunday of Advent",cat:"cultural",when:{weekdayBefore:[12,25,0],off:-21},fit:["b2c"],imp:2,idea:"Christmas season starts, markets open"},
+  {id:"nikolaus",name:"Nikolaus",en:"St Nicholas Day",cat:"cultural",when:{fixed:[12,6]},fit:["b2c"],imp:2,lead:1,idea:"Something small in the boot"},
+  {id:"advent-2",name:"2. Advent",en:"Second Sunday of Advent",cat:"cultural",when:{weekdayBefore:[12,25,0],off:-14},fit:["food","retail"],imp:1,idea:"Christmas countdown"},
+  {id:"advent-3",name:"3. Advent",en:"Third Sunday of Advent",cat:"cultural",when:{weekdayBefore:[12,25,0],off:-7},fit:["food","retail"],imp:1,idea:"Christmas countdown, gift deadline"},
+  {id:"advent-4",name:"4. Advent",en:"Fourth Sunday of Advent",cat:"cultural",when:{weekdayBefore:[12,25,0]},fit:["food","retail"],imp:1,idea:"Last weekend before Christmas"},
+  {id:"heiligabend",name:"Heiligabend",en:"Christmas Eve",cat:"cultural",when:{fixed:[12,24]},fit:["all"],imp:3,lead:2,closed:"some",idea:"Shops close around 14:00; opening hours and greetings"},
+  {id:"silvester",name:"Silvester",en:"New Year's Eve",cat:"cultural",when:{fixed:[12,31]},fit:["b2c"],imp:3,lead:2,idea:"Party at home, pre-orders, last chance of the year"},
+  // Shopping and business
+  {id:"black-friday",name:"Black Friday",en:"Black Friday",cat:"shopping",when:{nth:[11,4,4],off:1},fit:["retail","food","b2c","it"],imp:3,lead:3,idea:"Biggest discount day; Black Week deals"},
+  {id:"cyber-monday",name:"Cyber Monday",en:"Cyber Monday",cat:"shopping",when:{nth:[11,4,4],off:4},fit:["retail","it"],imp:2,idea:"Online deals"},
+  {id:"singles-day",name:"Singles Day",en:"Singles' Day",cat:"shopping",when:{fixed:[11,11]},fit:["retail"],imp:1,idea:"Online shopping day (from China), growing in Germany"},
+  {id:"weltspartag",name:"Weltspartag",en:"World Savings Day",cat:"shopping",when:{fixed:[10,30]},fit:["retail","coach"],imp:1,idea:"Saving tips, value for money"},
+  {id:"sommerschlussverkauf",name:"Sommerschlussverkauf",en:"Summer sales",cat:"shopping",when:{nth:[7,1,-1]},fit:["retail"],imp:1,idea:"End-of-season sale (informal, last week of July)"},
+  {id:"steuererklaerung",name:"Abgabefrist Steuererklärung",en:"Tax return deadline",cat:"shopping",when:{fixed:[7,31]},fit:["b2b","coach","agency"],imp:1,idea:"Deadline reminder (applies when filing without an adviser)"},
+  {id:"jahresendspurt",name:"Budgetplanung fürs neue Jahr",en:"Next year's budget planning",cat:"shopping",when:{fixed:[9,15]},fit:["b2b","it","agency"],imp:2,idea:"Companies plan next year's budget now"},
+  // Pop culture and food days
+  {id:"tag-der-jogginghose",name:"Tag der Jogginghose",en:"Sweatpants Day",cat:"popculture",when:{fixed:[1,21]},fit:["food","retail"],imp:1,idea:"Stay home in comfy clothes: order in"},
+  {id:"pizzatag",name:"Tag der Pizza",en:"International Pizza Day",cat:"popculture",when:{fixed:[2,9]},match:"pizz|ital",fit:["food"],imp:2,idea:"Pizza special (for pizzerias and Italian food)"},
+  {id:"super-bowl",name:"Super Bowl",en:"Super Bowl",cat:"sports",when:{nth:[2,0,2]},fit:["food","retail"],imp:2,lead:2,approx:true,idea:"Watch party at night (kick-off around 00:30 in Germany): snacks, delivery"},
+  {id:"pi-day",name:"Pi-Tag",en:"Pi Day",cat:"popculture",when:{fixed:[3,14]},fit:["it","coach"],imp:1,idea:"3.14: a nerdy hook for tech"},
+  {id:"tag-des-bieres",name:"Tag des Deutschen Bieres",en:"German Beer Day",cat:"popculture",when:{fixed:[4,23]},match:"bier|beer|bar\\b|kneipe|pub|brau|brew",fit:["food"],imp:1,idea:"Beer pairings"},
+  {id:"welttag-des-buches",name:"Welttag des Buches",en:"World Book Day",cat:"awareness",when:{fixed:[4,23]},fit:["retail","coach"],imp:1,idea:"Reading tips"},
+  {id:"earth-day",name:"Tag der Erde",en:"Earth Day",cat:"awareness",when:{fixed:[4,22]},fit:["b2c"],imp:1,idea:"Show one real sustainability step"},
+  {id:"star-wars-day",name:"Star Wars Day",en:"Star Wars Day",cat:"popculture",when:{fixed:[5,4]},fit:["food","retail","it"],imp:1,idea:"'May the 4th be with you' pun"},
+  {id:"burger-day",name:"Tag des Burgers",en:"National Burger Day",cat:"popculture",when:{fixed:[5,28]},match:"burger",fit:["food"],imp:2,idea:"Burger special (for burger places)"},
+  {id:"pommes-tag",name:"Tag der Pommes",en:"National French Fry Day",cat:"popculture",when:{fixed:[7,13]},match:"pommes|fries|frites|burger|imbiss|snack|grill",fit:["food"],imp:1,idea:"Fries special"},
+  {id:"tag-der-schokolade",name:"Welttag der Schokolade",en:"World Chocolate Day",cat:"popculture",when:{fixed:[7,7]},match:"schoko|chocolate|dessert|kuchen|cake|eis\\b|ice cream|süß|sweet|confis|pâtiss|patiss",fit:["food","retail"],imp:1,idea:"Desserts and sweets"},
+  {id:"weltkatzentag",name:"Weltkatzentag",en:"International Cat Day",cat:"popculture",when:{fixed:[8,8]},fit:["retail"],imp:1,idea:"Team or customer pets"},
+  {id:"tag-des-kaffees",name:"Tag des Kaffees",en:"International Coffee Day",cat:"popculture",when:{fixed:[10,1]},match:"kaffee|coffee|caf[eé]|bäck|bakery|espresso",fit:["food"],imp:1,idea:"Coffee special (for cafés)"},
+  {id:"weltvegantag",name:"Weltvegantag",en:"World Vegan Day",cat:"popculture",when:{fixed:[11,1]},match:"vegan",fit:["food","retail"],imp:1,idea:"Only if you have real vegan options"},
+  {id:"veganuary",name:"Veganuary",en:"Veganuary",cat:"popculture",when:{fixed:[1,2]},match:"vegan",fit:["food"],imp:1,idea:"Vegan January (only with real vegan options)"},
+  {id:"weltgesundheitstag",name:"Weltgesundheitstag",en:"World Health Day",cat:"awareness",when:{fixed:[4,7]},fit:["clinic","coach"],imp:2,idea:"Health tips"},
+  {id:"tag-der-rueckengesundheit",name:"Tag der Rückengesundheit",en:"Back Health Day",cat:"awareness",when:{fixed:[3,15]},fit:["clinic"],imp:2,idea:"Back pain tips (physio)"},
+  {id:"safer-internet-day",name:"Safer Internet Day",en:"Safer Internet Day",cat:"awareness",when:{nth:[2,2,2]},fit:["it"],imp:2,idea:"Security tips for companies"},
+  {id:"cybersecurity-month",name:"Monat der Cybersicherheit",en:"Cybersecurity Awareness Month",cat:"awareness",when:{fixed:[10,1]},fit:["it"],imp:2,idea:"A month of security tips"},
+  // Religious days of large communities (lunar calendars: dates listed per year, may shift by a day)
+  {id:"ramadan-start",name:"Ramadan-Beginn",en:"Start of Ramadan",cat:"religious",when:{dates:{"2026":"02-18","2027":"02-08","2028":"01-28","2029":"01-16"}},fit:["food","retail"],imp:2,approx:true,idea:"Respectful greeting; for food: iftar times, late-night orders"},
+  {id:"eid-al-fitr",name:"Zuckerfest (Eid al-Fitr)",en:"Eid al-Fitr",cat:"religious",when:{dates:{"2026":"03-20","2027":"03-10","2028":"02-27","2029":"02-15"}},fit:["food","retail","b2c"],imp:2,approx:true,idea:"End of Ramadan: family celebrations, sweets, gifts"},
+  {id:"eid-al-adha",name:"Opferfest (Eid al-Adha)",en:"Eid al-Adha",cat:"religious",when:{dates:{"2026":"05-27","2027":"05-16","2028":"05-05","2029":"04-24"}},fit:["food","retail"],imp:1,approx:true,idea:"Respectful greeting"},
+  {id:"chinese-new-year",name:"Chinesisches Neujahr",en:"Lunar New Year",cat:"cultural",when:{dates:{"2026":"02-17","2027":"02-06","2028":"01-26","2029":"02-13"}},match:"chin|asia|wok|sushi|vietnam|thai|korea|dim sum|ramen",fit:["food","retail"],imp:1,idea:"Only if it fits your business or customers"},
+  // Sports (dates vary; verify each year)
+  {id:"bundesliga-start",name:"Bundesliga-Start",en:"Bundesliga season starts",cat:"sports",when:{nth:[8,5,4]},fit:["food","retail"],imp:2,approx:true,idea:"Match-day snacks and delivery (check the real fixture date)"},
+  {id:"dfb-pokal-finale",name:"DFB-Pokal-Finale",en:"German Cup final",cat:"sports",when:{nth:[5,6,-1]},fit:["food"],imp:1,approx:true,idea:"Final night: snacks and delivery (check the real date)"}
+  ]
+};
+if(typeof module==="object"&&module.exports)module.exports=DE;else{(root.PlannerDays=root.PlannerDays||{}).DE=DE}
+})(typeof self!=="undefined"?self:this);

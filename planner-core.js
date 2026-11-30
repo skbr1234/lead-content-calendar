@@ -8,9 +8,10 @@ const TYPES={
   proof:{label:"Proof",job:"Shows real results so they trust you"},
   process:{label:"Process",job:"Shows how it works so buying feels safe"},
   objection:{label:"Objection",job:"Answers the doubt that stops them buying"},
-  offer:{label:"Offer",job:"Asks directly for the first step"}
+  offer:{label:"Offer",job:"Asks directly for the first step"},
+  day:{label:"Important day",job:"Uses a holiday or special day as the reason to buy now"}
 };
-const TKEYS=Object.keys(TYPES);
+const TKEYS=["problem","proof","process","objection","offer"];
 const CHANNELS={
   instagram:"Instagram",tiktok:"TikTok",facebook:"Facebook",linkedin:"LinkedIn",
   gbp:"Google profile",youtube:"YouTube Shorts",pinterest:"Pinterest",whatsapp:"WhatsApp"
@@ -86,7 +87,7 @@ const TYPE_DEFAULTS={
   other:{}
 };
 const PRESET_TYPE={food:"food",it:"it",interior:"design",clinic:"clinic",trades:"trades"};
-const FIELDS=["type","name","what","audience","scope","location","ticket","currency","freq","cycle","ideal","offer","lead","dest","prefix","keyword","questions","facts","events","capacity","start","language"];
+const FIELDS=["type","name","what","audience","scope","location","ticket","currency","freq","cycle","ideal","offer","lead","dest","prefix","keyword","questions","facts","events","capacity","start","language","country","closedDays","mode"];
 
 function nextMonday(){const d=new Date();d.setHours(0,0,0,0);const add=(8-d.getDay())%7||7;d.setDate(d.getDate()+add);return iso(d)}
 function iso(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
@@ -140,9 +141,107 @@ function classify(q){
   return"problem";
 }
 function parseEvents(txt){
-  return (txt||"").split("\n").map(l=>{const m=/^\s*(\d{1,2})-(\d{1,2})\s+(.+)$/.exec(l);return m?{m:+m[1]-1,d:+m[2],label:m[3].trim()}:null}).filter(Boolean);
+  return (Array.isArray(txt)?txt:String(txt||"").split("\n")).map(l=>{const m=/^\s*(\d{1,2})-(\d{1,2})\s+(.+)$/.exec(l);return m?{m:+m[1]-1,d:+m[2],label:m[3].trim()}:null}).filter(Boolean);
 }
+
+/* ---------- important days (holidays, cultural, shopping, pop culture) ---------- */
+const DAY_REG={};
+function registerCountry(data){if(data&&data.code)DAY_REG[data.code.toUpperCase()]=data;return data}
+function countryData(code){
+  code=String(code||"").toUpperCase();if(!code)return null;
+  if(DAY_REG[code])return DAY_REG[code];
+  const g=(typeof self!=="undefined"?self:typeof globalThis!=="undefined"?globalThis:{});
+  if(g.PlannerDays&&g.PlannerDays[code])return registerCountry(g.PlannerDays[code]);
+  if(typeof require==="function"&&typeof __dirname==="string"&&/^[A-Z]{2}$/.test(code)){
+    try{return registerCountry(require(require("path").join(__dirname,"days",code+".js")))}catch(e){return null}
+  }
+  return null;
+}
+function countries(){
+  const g=(typeof self!=="undefined"?self:typeof globalThis!=="undefined"?globalThis:{});
+  if(g.PlannerDays)Object.values(g.PlannerDays).forEach(registerCountry);
+  if(typeof require==="function"&&typeof __dirname==="string"){
+    try{require("fs").readdirSync(require("path").join(__dirname,"days")).forEach(f=>{const m=/^([A-Z]{2})\.js$/.exec(f);if(m)countryData(m[1])})}catch(e){}
+  }
+  return Object.values(DAY_REG).map(c=>({code:c.code,name:c.name,en:c.en,language:c.language}));
+}
+function easterSunday(y){
+  const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),
+    h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),
+    mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1;
+  return new Date(y,mo-1,da);
+}
+/* Rules: {fixed:[m,d]} | {easter:offset} | {nth:[m,weekday,n]} (n=-1 last; weekday 0=Sun) |
+   {weekdayBefore:[m,d,weekday]} (last such weekday strictly before m/d) | {onOrAfter:[m,d,weekday]} |
+   {dates:{"2027":"03-10"}} ; optional off: days added after. Returns a Date or null. */
+function resolveDay(when,y){
+  let d=null;
+  if(when.fixed)d=new Date(y,when.fixed[0]-1,when.fixed[1]);
+  else if(when.easter!=null){d=easterSunday(y);d.setDate(d.getDate()+when.easter)}
+  else if(when.nth){const[m,wd,n]=when.nth;
+    if(n>0){d=new Date(y,m-1,1);d.setDate(1+((wd-d.getDay()+7)%7)+7*(n-1))}
+    else{d=new Date(y,m,0);d.setDate(d.getDate()-((d.getDay()-wd+7)%7))}}
+  else if(when.weekdayBefore){const[m,dd,wd]=when.weekdayBefore;d=new Date(y,m-1,dd-1);d.setDate(d.getDate()-((d.getDay()-wd+7)%7))}
+  else if(when.onOrAfter){const[m,dd,wd]=when.onOrAfter;d=new Date(y,m-1,dd);d.setDate(d.getDate()+((wd-d.getDay()+7)%7))}
+  else if(when.dates){const s=when.dates[String(y)];if(!s)return null;const[m,dd]=s.split("-").map(Number);d=new Date(y,m-1,dd)}
+  if(d&&when.off)d.setDate(d.getDate()+when.off);
+  return d;
+}
+const WEEKDAYS=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const WD_ALIAS={sun:0,so:0,sonntag:0,sunday:0,mon:1,mo:1,montag:1,monday:1,tue:2,di:2,dienstag:2,tuesday:2,wed:3,mi:3,mittwoch:3,wednesday:3,
+  thu:4,do:4,donnerstag:4,thursday:4,fri:5,fr:5,freitag:5,friday:5,sat:6,sa:6,samstag:6,saturday:6};
+function closedDays(p){
+  let v=p.closedDays;if(v==null||v==="")return[];
+  if(!Array.isArray(v))v=String(v).split(/[\s,;]+/);
+  return [...new Set(v.map(x=>typeof x==="number"?x:/^\d$/.test(String(x).trim())?+x:WD_ALIAS[String(x).trim().toLowerCase().replace(/\.$/,"")]).filter(x=>x>=0&&x<=6))];
+}
+function dayFits(day,p){
+  const f=day.fit||["all"];
+  if(day.match&&(p.what||p.name||p.facts)&&!new RegExp(day.match,"i").test([p.what,p.name,p.facts,p.keyword,p.offer].join(" ")))return false;
+  if(f.includes("all"))return true;
+  if(p.type&&f.includes(p.type))return true;
+  return f.includes(p.audience==="b2b"?"b2b":"b2c");
+}
+/* All days of a country for one year, with whether they fit this business. */
+function daysForYear(code,year,p){
+  p=p||{};const data=countryData(code);if(!data)return[];
+  return data.days.map(day=>{
+    const date=resolveDay(day.when,year);
+    return{id:day.id,date,name:day.name,en:day.en,cat:day.cat,imp:day.imp||1,mood:day.mood==="somber"||day.quiet?"somber":"celebratory",quiet:day.mood==="somber"||!!day.quiet,closed:day.closed||"",
+      lead:day.lead||0,approx:!!day.approx,idea:day.idea||"",note:day.note||"",
+      match:day.match||"",fits:dayFits(day,p),applies:p.type||p.audience?dayFits(day,p):true};
+  }).filter(x=>x.date).sort((a,b)=>a.date-b.date);
+}
+/* Days that matter for this plan, between from and to (Dates), merged by date, with the posting date
+   moved to an open day. Includes the profile's own events (they always apply). */
+function planDays(p,from,to){
+  const out=[];const closed=closedDays(p);
+  const yrs=[from.getFullYear(),to.getFullYear()];if(yrs[0]===yrs[1])yrs.pop();
+  // somber days (quiet) never get a post: K wants happy, celebratory days only
+  if(p.country)yrs.forEach(y=>daysForYear(p.country,y,p).forEach(x=>{if(x.applies&&!x.quiet)out.push(x)}));
+  parseEvents(p.events).forEach(e=>yrs.forEach(y=>{const date=new Date(y,e.m,e.d);
+    out.push({id:"own-"+(e.m+1)+"-"+e.d,date,name:e.label,en:e.label,cat:"own",imp:2,quiet:false,closed:"",lead:0,approx:false,idea:"",note:"",own:true,applies:true})}));
+  const byDate={};
+  // religious days of a community get their own post: mixing "Ramadan Kareem" into a carnival post reads badly
+  out.forEach(x=>{const k=iso(x.date)+(x.cat==="religious"?"-rel":"");(byDate[k]=byDate[k]||[]).push(x)});
+  const merged=Object.entries(byDate).map(([k,list])=>{
+    list.sort((a,b)=>(b.imp-a.imp)||((b.own?0:1)-(a.own?0:1)));
+    // the country entry wins over an own event with the same date (same day, better data)
+    const main=list[0];const rest=list.slice(1).filter(x=>x.name.toLowerCase()!==main.name.toLowerCase()&&!(x.own&&!main.own));
+    const date=main.date;const lead=Math.max(...list.map(x=>x.lead));
+    let post=new Date(date);post.setDate(post.getDate()-lead);
+    const closedOnDay=closed.includes(date.getDay());
+    let moved=0;while(closed.includes(post.getDay())&&moved<6){post.setDate(post.getDate()-1);moved++}
+    // a small day that falls on a closed day is skipped; a bigger one is posted on the last open day before it
+    if(closedOnDay&&main.imp<2&&!main.own)return null;
+    return{...main,also:rest.map(x=>x.name),imp:Math.max(...list.map(x=>x.imp)),quiet:list.some(x=>x.quiet&&x.imp>=main.imp)||main.quiet,
+      lead,postDate:post,closedOnDay,movedDays:moved};
+  });
+  return merged.filter(x=>x&&x.date>=from&&x.date<=to).sort((a,b)=>a.postDate-b.postDate||b.imp-a.imp);
+}
+function sameName(own,day){const a=own.toLowerCase();return [day.name,day.en].some(n=>{n=String(n).toLowerCase();return a.includes(n)||n.includes(a)})}
 function buildPlan(p){
+  p={...p};["questions","facts","events"].forEach(k=>{if(Array.isArray(p[k]))p[k]=p[k].join("\n")});
   const c=consideration(p), b2b=p.audience==="b2b";
   let rec=Math.max(2,Math.round(6-3.5*c));
   if((p.freq==="yearly"||p.freq==="once")&&p.cycle==="same")rec=Math.min(rec,3);
@@ -153,7 +252,11 @@ function buildPlan(p){
   const lead=LEAD_WEEKS[p.cycle]||4;
   const sel=(p.channels||[]).filter(ch=>CHANNELS[ch]);
   const chOrder=sel.slice().sort((a,b)=>channelWeight(b,p,c)-channelWeight(a,p,c));
-  const events=parseEvents(p.events);
+  const mode=["days","both"].includes(p.mode)?p.mode:"growth";
+  const planEnd=new Date(start);planEnd.setDate(planEnd.getDate()+52*7-1);
+  const dayList=planDays(p,start,planEnd);
+  const somber=p.country?[start.getFullYear(),planEnd.getFullYear()].filter((y,i,a)=>a.indexOf(y)===i).flatMap(y=>daysForYear(p.country,y,{})).filter(x=>x.quiet&&x.date>=start&&x.date<=planEnd):[];
+  const usedDays=new Set();
   const qs=(p.questions||"").split("\n").map(s=>s.trim()).filter(Boolean);
   const buckets={problem:[],process:[],objection:[]};qs.forEach(q=>buckets[classify(q)].push(q));
   const used={problem:0,process:0,objection:0,proof:0,offer:0}, fmtUse={};
@@ -177,6 +280,16 @@ function buildPlan(p){
     let count=n;
     if(peak&&c<.6&&cap>n)count=n+1;
     if(b2b&&holiday)count=Math.max(1,n-1);
+    // important days whose posting date falls in this week
+    let wkDays=dayList.filter(x=>x.postDate>=d&&x.postDate<=end&&!usedDays.has(x.id+iso(x.date)));
+    if(mode==="growth")wkDays=[];
+    if(mode==="both"){
+      wkDays=wkDays.filter(x=>!x.quiet&&(x.imp>=2||x.own));
+      const room=Math.max(0,count-(count>=2?1:0));
+      wkDays=wkDays.slice().sort((a,b)=>b.imp-a.imp).slice(0,room).sort((a,b)=>a.postDate-b.postDate);
+    }
+    wkDays.forEach(x=>usedDays.add(x.id+iso(x.date)));
+    const growthCount=mode==="days"?0:mode==="both"?Math.max(count>=2?1:0,count-wkDays.length):count;
     // weights for this week
     const w={...mix};
     if(peak){w.offer*=1.7;w.proof*=1.1;w.problem*=.8}
@@ -186,12 +299,13 @@ function buildPlan(p){
     Object.entries(arc).forEach(([k,v])=>w[k]*=v);
     const sum=TKEYS.reduce((s,k)=>s+w[k],0);
     const types=[];
-    for(let s=0;s<count;s++){
+    for(let s=0;s<growthCount;s++){
       TKEYS.forEach(k=>credit[k]+=w[k]/sum);
       let best=TKEYS[0];TKEYS.forEach(k=>{if(credit[k]>credit[best])best=k});
       credit[best]-=1;types.push(best);
     }
-    const evs=events.map(e=>{let ed=new Date(d.getFullYear(),e.m,e.d);if(ed<d)ed=new Date(d.getFullYear()+1,e.m,e.d);return{...e,diff:(ed-d)/864e5}}).filter(e=>e.diff>=0&&e.diff<=13).sort((a,b)=>a.diff-b.diff);
+    const evs=dayList.filter(x=>(x.imp>=2||x.own)&&!x.quiet).map(x=>({m:x.date.getMonth(),d:x.date.getDate(),label:x.name,date:x.date,imp:x.imp,diff:Math.round((x.date-d)/864e5)}))
+      .filter(e=>e.diff>=0&&e.diff<=13).sort((a,b)=>a.diff-b.diff||b.imp-a.imp);
     const wn=String(i+1).padStart(2,"0");
     const code=(p.prefix||"LEAD").toUpperCase().replace(/[^A-Z0-9]/g,"")+"-W"+wn;
     const weekTopics=[];
@@ -205,10 +319,12 @@ function buildPlan(p){
       let topic;
       if(t==="proof"){const list=(c<.5?L.proofFast:L.proofSlow);topic=list[used.proof%list.length](p);used.proof++}
       else if(t==="offer"){const o=p.offer||L.theOffer;const ang=L.offerAngles[used.offer%L.offerAngles.length];used.offer++;
-        topic=(evs.length&&!weekTopics.some(x=>x.startsWith(evs[0].label))?evs[0].label+": "+o:ang(o));
+        const ev0=evs.find(e=>!wkDays.some(x=>x.name===e.label));
+        topic=(ev0&&!weekTopics.some(x=>x.startsWith(ev0.label))?ev0.label+": "+o:ang(o));
         if(weekTopics.includes(topic))topic=L.offerAngles[used.offer++%L.offerAngles.length](o)}
       else{const b=buckets[t].length?buckets[t]:qs;if(b.length){
         for(let k=0;k<b.length;k++){topic=b[used[t]%b.length];used[t]++;if(!weekTopics.includes(topic))break}
+        if(weekTopics.includes(topic)){const all=qs.filter(q=>!weekTopics.includes(q));topic=all.length?all[used[t]%all.length]:L.generic[t](p)}
       }else topic=L.generic[t](p)}
       weekTopics.push(topic);
       const hook=L.hook[t](topic,p,shortIdeal);
@@ -218,20 +334,40 @@ function buildPlan(p){
       const utm=p.dest?p.dest+(p.dest.includes("?")?"&":"?")+"utm_source="+primary+"&utm_medium=social&utm_campaign="+code.toLowerCase()+"&utm_content="+pid.toLowerCase()+"-"+t:"";
       return{id:pid,type:t,format,primary,also,topic,hook,cta,code,utm};
     });
+    wkDays.forEach(x=>{
+      const j=posts.length;const pid="W"+wn+"-"+(j+1);
+      const prefs=(b2b?["Text post","Photo post","Carousel","Short video"]:x.imp>=3?["Short video","Photo post","Story","Carousel"]:["Photo post","Story","Short video","Carousel"]).filter(f=>FORMAT_CH[f].some(ch=>sel.includes(ch)));
+      const format=prefs[0]||"Photo post";
+      const supported=chOrder.filter(ch=>FORMAT_CH[format].includes(ch));
+      const primary=supported[0]||chOrder[0]||"instagram";
+      const also=supported.slice(1,4);
+      if(sel.includes("gbp")&&primary!=="gbp"&&!also.includes("gbp")&&!x.quiet)also.push("gbp");
+      const label=L.dayName(x);
+      const topic=label+(x.also.length?" (+ "+x.also.join(", ")+")":"")+(x.idea?": "+x.idea:"");
+      const hook=L.dayHook(label,x,p);
+      const cta=x.quiet?L.quietCta:L.cta[c<.4?"code":"link"](code,(p.keyword||"INFO").toUpperCase(),p.offer||L.theOffer);
+      const utm=p.dest?p.dest+(p.dest.includes("?")?"&":"?")+"utm_source="+primary+"&utm_medium=social&utm_campaign="+code.toLowerCase()+"&utm_content="+pid.toLowerCase()+"-day-"+x.id:"";
+      posts.push({id:pid,type:"day",format,primary,also,topic,hook,cta,code,utm,date:iso(x.postDate),
+        day:{id:x.id,name:x.name,en:x.en,date:iso(x.date),cat:x.cat,imp:x.imp,quiet:x.quiet,closed:x.closed,idea:x.idea,approx:x.approx,
+          also:x.also,closedOnDay:x.closedOnDay,lead:x.lead,own:!!x.own,note:x.note}});
+    });
+    count=posts.length;
     // Google profile: weekly, attach to the offer or proof post if it is selected but unused this week
-    if(sel.includes("gbp")&&!posts.some(x=>x.primary==="gbp"||x.also.includes("gbp"))){
+    if(sel.includes("gbp")&&posts.length&&!posts.some(x=>x.primary==="gbp"||x.also.includes("gbp"))){
       const tgt=posts.find(x=>x.type==="offer")||posts.find(x=>x.type==="proof")||posts[0];
       if(tgt)tgt.also.push("gbp");
     }
     if(sel.includes("whatsapp")&&!b2b){const o=posts.find(x=>x.type==="offer");if(o&&!o.also.includes("whatsapp")&&o.primary!=="whatsapp")o.also.push("whatsapp")}
-    weeks.push({i,wn,start:d,end,month,mk,wim,season,count,posts,code,events:evs});
+    const noPromo=somber.filter(x=>x.date>=d&&x.date<=end).map(x=>({name:x.name,en:x.en,date:iso(x.date)}));
+    weeks.push({i,wn,start:d,end,month,mk,wim,season,count,posts,code,events:evs,noPromo});
   }
   // month themes
   const months=[];const seen={};
   weeks.forEach(wk=>{if(seen[wk.mk]==null){seen[wk.mk]=months.length;months.push({mk:wk.mk,month:wk.month,weeks:[]})}months[seen[wk.mk]].weeks.push(wk)});
   let qi=0;
   months.forEach(m=>{
-    const s=m.weeks[0].season;const ev=events.find(e=>e.m===m.month);
+    const s=m.weeks[0].season;const ev=dayList.filter(x=>x.date.getFullYear()*12+x.date.getMonth()===m.mk&&(x.imp>=2||x.own)&&!x.quiet).sort((a,b)=>b.imp-a.imp||a.date-b.date)[0];
+    if(ev)ev.label=L.dayName(ev);
     if(ev)m.theme=ev.label;
     else if(s==="peak")m.theme=L.theme.peak;
     else if(s==="pre")m.theme=L.theme.pre;
@@ -241,7 +377,8 @@ function buildPlan(p){
   });
   const totals={};TKEYS.forEach(k=>totals[k]=0);weeks.forEach(w=>w.posts.forEach(x=>totals[x.type]++));
   const total=weeks.reduce((s,w)=>s+w.count,0);
-  return{c,rec,cap,n,mix,weeks,months,totals,total,chOrder,arch:archetype(c,p)};
+  totals.day=weeks.reduce((s,w)=>s+w.posts.filter(x=>x.type==="day").length,0);
+  return{c,rec,cap,n,mix,weeks,months,totals,total,chOrder,arch:archetype(c,p),mode,days:dayList,noPromo:somber};
 }
 const LANG={
   en:{idealFallback:"your ideal customer",theOffer:"the offer",
@@ -251,6 +388,9 @@ const LANG={
     proofSlow:[p=>"A client result: the problem, what we did, the outcome",p=>"Before and after",p=>"A real review and the story behind it",p=>"What a client said after working with us"],
     hook:{problem:(t,p,i)=>"If you're "+lowerFirst(i)+", this is for you: "+t,proof:(t)=>t,process:(t)=>"“"+t+"” Here's exactly how it works.",objection:(t)=>"“"+t+"” The honest answer.",offer:(t,p)=>(p.scope==="local"&&p.location?p.location+": ":"")+t},
     cta:{code:(c,k,o)=>"Use code "+c+" for: "+o,keyword:(c,k,o)=>"Comment “"+k+"” and we send you: "+o,link:(c,k,o)=>"Link in bio for: "+o+". Mention "+c},
+    dayName:x=>x.en||x.name,
+    dayHook:(n,x,p)=>x.quiet?n+": a quiet day. A short, respectful note.":x.closedOnDay?n+" falls on a day we're closed. Plan ahead.":n+(x.lead?" is coming up":" is today")+(p.scope==="local"&&p.location?" in "+p.location:""),
+    quietCta:"Opening hours: Link in Bio",
     theme:{peak:"Busy season: push the offer hard",pre:"Build trust before the busy season",lowFast:"Quiet month: bring regulars back",lowSlow:"Quiet month: fill next quarter's pipeline",answering:"Answering: ",why:"Why customers choose "}},
   de:{idealFallback:"deine Wunschkunden",theOffer:"das Angebot",
     offerAngles:[o=>o,o=>"Zum ersten Mal hier? "+o,o=>"Heute ein Grund, uns zu testen: "+o,o=>o+": so löst du es ein"],
@@ -259,6 +399,9 @@ const LANG={
     proofSlow:[p=>"Kundenergebnis: Problem, Lösung, Ergebnis",p=>"Vorher und nachher",p=>"Echte Bewertung und die Geschichte dahinter",p=>"Was ein Kunde nach der Zusammenarbeit sagt"],
     hook:{problem:(t,p,i)=>"Für alle, die das kennen: "+t,proof:(t)=>t,process:(t)=>"„"+t+"“ So läuft es ab.",objection:(t)=>"„"+t+"“ Die ehrliche Antwort.",offer:(t,p)=>(p.scope==="local"&&p.location?p.location+": ":"")+t},
     cta:{code:(c,k,o)=>"Mit dem Code "+c+": "+o,keyword:(c,k,o)=>"Kommentiere „"+k+"“ und wir schicken dir: "+o,link:(c,k,o)=>"Link in Bio: "+o+". Code "+c+" angeben"},
+    dayName:x=>x.name,
+    dayHook:(n,x,p)=>x.quiet?n+": ein stiller Tag. Kurz und respektvoll.":x.closedOnDay?n+" fällt auf unseren Ruhetag. Plan vor.":n+(x.lead?" steht vor der Tür":" ist heute")+(p.scope==="local"&&p.location?" in "+p.location:""),
+    quietCta:"Öffnungszeiten: Link in Bio",
     theme:{peak:"Hochsaison: Angebot voll pushen",pre:"Vertrauen aufbauen vor der Hochsaison",lowFast:"Ruhiger Monat: Stammkunden zurückholen",lowSlow:"Ruhiger Monat: Anfragen fürs nächste Quartal sammeln",answering:"Wir beantworten: ",why:"Warum Kunden sich für uns entscheiden: "}}
 };
 function lang(p){return /^(de|deutsch|german)/i.test((p.language||"").trim())?LANG.de:LANG.en}
@@ -266,6 +409,11 @@ function lowerFirst(s){return s?s[0].toLowerCase()+s.slice(1):s}
 
 function flags(plan,p){
   const f=[];
+  if(plan.noPromo&&plan.noPromo.length)f.push("No ads or promo posts on these somber days: "+plan.noPromo.map(x=>x.name+" ("+fmtDay(x.date)+")").join(", ")+". Pause paid ads and scheduled offer posts that day.");
+  if(plan.mode!=="growth"){const dp=plan.totals.day||0;
+    f.push(plan.mode==="days"?dp+" important-day posts in the year. Days-only mode leaves quiet weeks empty; most businesses need the growth plan too.":dp+" important-day posts replace growth posts in their weeks, so you post the same number per week.");
+    if(closedDays(p).length)f.push("Closed on "+closedDays(p).map(d=>WEEKDAYS[d]).join(", ")+": day posts that would fall on a closed day are moved to the day before.");
+    if(plan.weeks.some(w=>w.posts.some(x=>x.day&&x.day.closed==="most")))f.push("Some days are public holidays. Confirm whether you are open on them before posting; the scripts will leave it as a placeholder.");}
   if(plan.cap<plan.rec)f.push("You can make "+plan.cap+" posts a week, the recommendation is "+plan.rec+". The plan uses "+plan.cap+". Posting steadily at a lower number beats starting high and stopping in month two.");
   if(plan.cap>plan.rec+1)f.push("You said you can make "+plan.cap+" posts a week. For this business "+plan.rec+" is enough. Put the spare time into replying to DMs and following up leads. That converts better than more posts.");
   if(plan.c>=.65)f.push("Long decisions: content alone rarely closes this kind of sale. Expect the first booked calls from content after about 8 to 12 weeks. Message people who comment or view your profile, and measure booked calls per month, not per post.");
@@ -283,7 +431,12 @@ function flags(plan,p){
 const CYCLE_LABEL={same:"same day",days:"a few days",weeks:"a few weeks",months:"1 to 3 months",quarters:"3 months or more"};
 function briefsFor(p,weeks){
   return weeks.flatMap(w=>w.posts.map(x=>({id:x.id,week:w.wn,dates:fmtDay(w.start)+"-"+fmtDay(w.end),season:w.season,event:w.events.map(e=>e.label).join(", ")||undefined,
-    type:x.type,type_job:TYPES[x.type].job,format:x.format,channel:CHANNELS[x.primary],topic:x.topic,cta:x.cta,code:x.code})));
+    type:x.type,type_job:TYPES[x.type].job,format:x.format,channel:CHANNELS[x.primary],topic:x.topic,cta:x.cta,code:x.code,
+    ...(x.day?{post_on:x.date,day:x.day.name,day_date:x.day.date,day_idea:x.day.idea||undefined,also_that_day:x.day.also.length?x.day.also:undefined,
+      tone:x.day.quiet?"quiet":"normal",
+      note:[x.day.closedOnDay?"The business is closed on "+x.day.date+": post before, never say 'come today'.":"",
+        x.day.closed==="most"?"Public holiday: many businesses are closed. Only say the business is open that day if CONFIRMED FACTS say so; otherwise write [opening hours on the holiday].":"",
+        x.day.approx?"The exact date can shift by a day: don't print the date.":"",x.day.note].filter(Boolean).join(" ")||undefined}:{})})));
 }
 function promptFor(p,weeks){
   const briefs=briefsFor(p,weeks);
@@ -306,6 +459,9 @@ function promptFor(p,weeks){
 "- Use the call to action from 'cta' once at the end of the script and once in the caption, phrased naturally in the post language, not copied word for word. Keep the code or keyword exactly as written.",
 "- Send people only to 'Link in Bio' (the business's own site) or to call. Never tell them to order through a delivery platform or marketplace: codes can't be tracked there.",
 "- Write correct, natural grammar in the post language.",
+"- Posts of type 'day' are tied to an important day. Build the post around that day and the business: one clear reason to buy, book or visit because of the day. Mention the day in the hook. Respect the 'note' field.",
+"- If tone is 'quiet' (for example Good Friday): no jokes, no sales pitch, no discount. A short respectful line plus practical info such as opening hours, and the cta as given.",
+"- For religious days of a community (Ramadan, Eid, Hanukkah, Lunar New Year): a respectful greeting first; only make an offer if it fits naturally. Don't make claims about the business's link to that community unless CONFIRMED FACTS say so.",
 "- Only state facts from CONFIRMED FACTS. Never invent prices, numbers, times, delivery areas, ingredients, certifications (such as halal or vegan), awards, client names or reviews. Where any other fact, review or photo is needed, write a placeholder in [square brackets] for the business to fill in.",
 "- No links in the script or caption except the words 'Link in Bio'. Never use short links.",
 "- Short video: 20 to 45 seconds. Write spoken lines, each with a [shot] note in brackets. Add on-screen text for the first 2 seconds.",
@@ -332,6 +488,7 @@ function parseScripts(text){
 }
 const DE_WORDS=/(^|[^\p{L}])(und|der|die|das|du|dich|dein|deine|mit|für|nicht|ist|bei|wir|uns|zu|auf|noch|jetzt|heute)(?=[^\p{L}]|$)/giu;
 const EN_WORDS=/(^|[^\p{L}])(and|the|you|your|with|for|not|is|we|us|to|on|now|today|this|that)(?=[^\p{L}]|$)/giu;
+function escRe(s){return String(s||"").replace(/[.*+?^${}()|[\]\\]/g,"\\$&")||"(?!)"}
 function wc(s){return (String(s||"").match(/\S+/g)||[]).length}
 function verifyScripts(p,plan,weekNums,scripts){
   const posts=plan.weeks.filter(w=>weekNums.includes(+w.wn)).flatMap(w=>w.posts);
@@ -348,7 +505,9 @@ function verifyScripts(p,plan,weekNums,scripts){
     const all=[s.hook,s.script,s.caption].join("\n");
     const key=(p.keyword||"").toUpperCase();
     const needs=x.cta.includes(x.code)?x.code:(key&&x.cta.toUpperCase().includes(key)?key:x.code);
-    if(!all.includes(needs))add(x.id,"error","cta","Tracking code or keyword '"+needs+"' is missing");
+    if(x.day&&x.day.quiet){if(/(rabatt|discount|gratis|free|%|angebot|deal|sale)/i.test(all.replace(/\[[^\]]*\]/g," ")))add(x.id,"warn","quiet-day","Sales language on a quiet day ("+x.day.name+")")}
+    else if(x.day&&!new RegExp(escRe(x.day.name.split(/[ /(]/)[0])+"|"+escRe((x.day.en||"").split(/[ /(]/)[0]),"i").test(all))add(x.id,"warn","day-missing","The post doesn't mention "+x.day.name);
+    if(!(x.day&&x.day.quiet)&&!all.includes(needs))add(x.id,"error","cta","Tracking code or keyword '"+needs+"' is missing");
     if(wc(s.hook)>12)add(x.id,"warn","hook-length","Hook has "+wc(s.hook)+" words (max 12)");
     if(hooks[s.hook])add(x.id,"warn","duplicate-hook","Same hook as "+hooks[s.hook]);hooks[s.hook]=x.id;
     const tags=(String(s.caption||"").match(/#[\p{L}\d_]+/gu)||[]).length;if(tags>3)add(x.id,"warn","hashtags",tags+" hashtags (max 3)");
@@ -391,10 +550,15 @@ function verifyPlan(p,plan){
     if(codes.has(w.code))add("W"+w.wn,"error","code","Duplicate tracking code "+w.code);codes.add(w.code);
     const topics=w.posts.map(x=>x.topic);const dup=topics.filter((t,i)=>topics.indexOf(t)!==i);
     if(dup.length)add("W"+w.wn,"warn","duplicate-topic","Same topic twice in one week: "+dup[0]);
-    if(!w.posts.some(x=>x.type==="offer")&&w.count>=3)add("W"+w.wn,"info","no-offer","No offer post this week");
+    w.noPromo.forEach(np=>w.posts.forEach(x=>{if(x.date===np.date)add(x.id,"error","no-promo","Post planned on a somber day: "+np.name)}));
+    if(plan.mode!=="days"&&!w.posts.some(x=>x.type==="offer"||x.type==="day")&&w.count>=3)add("W"+w.wn,"info","no-offer","No offer post this week");
     w.posts.forEach(x=>{if(x.utm&&p.dest&&!x.utm.startsWith(p.dest))add(x.id,"error","link","Link not on own site")});
   });
   if(!p.dest)add("profile","error","link","No lead link, so nothing can be tracked");
+  if(plan.mode!=="growth"&&!p.country&&!(p.events||"").trim())add("profile","error","days","Important-days mode, but no country and no own events. Nothing to post about.");
+  if(p.country&&!countryData(p.country))add("profile","error","country","No list of important days for country '"+p.country+"'. Add days/"+String(p.country).toUpperCase()+".js.");
+  plan.weeks.forEach(w=>w.posts.forEach(x=>{if(x.day&&p.closedDays&&closedDays(p).includes(parseISO(x.date).getDay()))add(x.id,"error","closed-day","Post planned on a closed day")}));
+  if(plan.mode==="days"){const empty=plan.weeks.filter(w=>!w.posts.length).length;if(empty>8)add("plan","info","gaps",empty+" weeks have no important day. Expected in days-only mode; use 'both' for steady posting.")}
   if(!(p.facts||"").trim())add("profile","warn","facts","No confirmed facts given. Scripts will be full of [placeholders].");
   if(/\b(wolt|lieferando|uber ?eats|deliveroo|just ?eat)\b/i.test((p.facts||"")+" "+(p.what||"")))add("profile","warn","platform","The business also sells through a delivery platform. Codes can't be redeemed there, so leads from those orders won't be counted. Decide how the offer is redeemed before posting.");
   const qn=(p.questions||"").split("\n").filter(x=>x.trim()).length;const qPosts=plan.weeks.slice(0,12).flatMap(w=>w.posts).filter(x=>["problem","process","objection"].includes(x.type)).length;
@@ -409,10 +573,13 @@ function planToJSON(p,plan){
     channels:plan.chOrder.map((ch,i)=>({channel:CHANNELS[ch],role:CH_ROLE[ch],main:i===0}))},
     flags:flags(plan,p),
     months:plan.months.map(m=>({month:MONTHS[m.month]+" "+Math.floor(m.mk/12),theme:m.theme,weeks:m.weeks.map(w=>w.wn)})),
-    weeks:plan.weeks.map(w=>({week:w.wn,start:iso(w.start),end:iso(w.end),season:w.season,events:w.events.map(e=>e.label),code:w.code,
-      posts:w.posts.map(x=>({id:x.id,type:x.type,format:x.format,channel:CHANNELS[x.primary],alsoPostTo:x.also.map(c=>CHANNELS[c]),topic:x.topic,hookIdea:x.hook,cta:x.cta,code:x.code,link:x.utm}))}))};
+    mode:plan.mode,
+    weeks:plan.weeks.map(w=>({week:w.wn,start:iso(w.start),end:iso(w.end),season:w.season,events:w.events.map(e=>e.label),noPromo:w.noPromo.length?w.noPromo:undefined,code:w.code,
+      posts:w.posts.map(x=>({id:x.id,type:x.type,format:x.format,channel:CHANNELS[x.primary],alsoPostTo:x.also.map(c=>CHANNELS[c]),topic:x.topic,hookIdea:x.hook,cta:x.cta,code:x.code,link:x.utm,
+        ...(x.day?{postOn:x.date,day:x.day}:{})}))}))};
 }
 return {MONTHS,TYPES,TKEYS,CHANNELS,PRESETS,TYPE_DEFAULTS,PRESET_TYPE,FIELDS,CH_ROLE,
   nextMonday,iso,parseISO,fmtDay,clamp,consideration,archetype,channelWeight,buildPlan,flags,
-  promptFor,briefsFor,parseScripts,verifyScripts,verifyPlan,planToJSON,lang};
+  promptFor,briefsFor,parseScripts,verifyScripts,verifyPlan,planToJSON,lang,
+  registerCountry,countryData,countries,easterSunday,resolveDay,daysForYear,planDays,closedDays,WEEKDAYS};
 });
