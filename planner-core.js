@@ -188,6 +188,7 @@ function resolveDay(when,y){
   return d;
 }
 const WEEKDAYS=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const WD_LONG=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 const WD_ALIAS={sun:0,so:0,sonntag:0,sunday:0,mon:1,mo:1,montag:1,monday:1,tue:2,di:2,dienstag:2,tuesday:2,wed:3,mi:3,mittwoch:3,wednesday:3,
   thu:4,do:4,donnerstag:4,thursday:4,fri:5,fr:5,freitag:5,friday:5,sat:6,sa:6,samstag:6,saturday:6};
 function closedDays(p){
@@ -405,6 +406,8 @@ const LANG={
     theme:{peak:"Hochsaison: Angebot voll pushen",pre:"Vertrauen aufbauen vor der Hochsaison",lowFast:"Ruhiger Monat: Stammkunden zurückholen",lowSlow:"Ruhiger Monat: Anfragen fürs nächste Quartal sammeln",answering:"Wir beantworten: ",why:"Warum Kunden sich für uns entscheiden: "}}
 };
 function lang(p){return /^(de|deutsch|german)/i.test((p.language||"").trim())?LANG.de:LANG.en}
+// K is learning German: when posts are not in English, every hook, script and caption also comes in English
+function bilingual(p){return !/^(en|english|englisch)/i.test((p.language||"English").trim())&&p.translate!==false}
 function lowerFirst(s){return s?s[0].toLowerCase()+s.slice(1):s}
 
 function flags(plan,p){
@@ -432,7 +435,7 @@ const CYCLE_LABEL={same:"same day",days:"a few days",weeks:"a few weeks",months:
 function briefsFor(p,weeks){
   return weeks.flatMap(w=>w.posts.map(x=>({id:x.id,week:w.wn,dates:fmtDay(w.start)+"-"+fmtDay(w.end),season:w.season,event:w.events.map(e=>e.label).join(", ")||undefined,
     type:x.type,type_job:TYPES[x.type].job,format:x.format,channel:CHANNELS[x.primary],topic:x.topic,cta:x.cta,code:x.code,
-    ...(x.day?{post_on:x.date,day:x.day.name,day_date:x.day.date,day_idea:x.day.idea||undefined,also_that_day:x.day.also.length?x.day.also:undefined,
+    ...(x.day?{post_on:WD_LONG[parseISO(x.date).getDay()]+" "+x.date,day:x.day.name,day_date:WD_LONG[parseISO(x.day.date).getDay()]+" "+x.day.date,day_idea:x.day.idea||undefined,also_that_day:x.day.also.length?x.day.also:undefined,
       tone:x.day.quiet?"quiet":"normal",
       note:[x.day.closedOnDay?"The business is closed on "+x.day.date+": post before, never say 'come today'.":"",
         x.day.closed==="most"?"Public holiday: many businesses are closed. Only say the business is open that day if CONFIRMED FACTS say so; otherwise write [opening hours on the holiday].":"",
@@ -460,6 +463,7 @@ function promptFor(p,weeks){
 "- Send people only to 'Link in Bio' (the business's own site) or to call. Never tell them to order through a delivery platform or marketplace: codes can't be tracked there.",
 "- Write correct, natural grammar in the post language.",
 "- Posts of type 'day' are tied to an important day. Build the post around that day and the business: one clear reason to buy, book or visit because of the day. Mention the day in the hook. Respect the 'note' field.",
+"- The post goes live on 'post_on'. Write from that moment. If the day is later ('day_date'), say 'tomorrow' or 'on Sunday', never 'today', and never describe the post day as a different weekday. Opening hours must be the ones for the weekday you talk about.",
 "- If tone is 'quiet' (for example Good Friday): no jokes, no sales pitch, no discount. A short respectful line plus practical info such as opening hours, and the cta as given.",
 "- For religious days of a community (Ramadan, Eid, Hanukkah, Lunar New Year): a respectful greeting first; only make an offer if it fits naturally. Don't make claims about the business's link to that community unless CONFIRMED FACTS say so.",
 "- Only state facts from CONFIRMED FACTS. Never invent prices, numbers, times, delivery areas, ingredients, certifications (such as halal or vegan), awards, client names or reviews. Where any other fact, review or photo is needed, write a placeholder in [square brackets] for the business to fill in.",
@@ -469,10 +473,11 @@ function promptFor(p,weeks){
 "- Text post: 120 to 220 words, short paragraphs.",
 "- Photo post or Story: what to photograph in [brackets], then 40 to 90 words of text.",
 "",
+...(bilingual(p)?["- ENGLISH TRANSLATION: also give a faithful English translation of the hook, script and caption in hook_en, script_en and caption_en, for the business owner to read. Translate everything, including [shot] notes, on-screen text and [placeholders]. Keep codes, keywords, names, prices and 'Link in Bio' exactly as they are. The English is for checking only and is not posted.",""]:[]),
 "POSTS TO WRITE",
 JSON.stringify(briefs,null,1),
 "",
-'Return only a JSON array with one object per post, in the same order: {"id": string, "hook": string, "script": string, "caption": string}. No text before or after the JSON.'
+'Return only a JSON array with one object per post, in the same order: {"id": string, "hook": string, "script": string, "caption": string'+(bilingual(p)?', "hook_en": string, "script_en": string, "caption_en": string':'')+'}. No text before or after the JSON.'
   ].join("\n");
 }
 
@@ -484,7 +489,8 @@ function parseScripts(text){
   if(a<0||b<a)throw new Error("No JSON array in the model's answer");
   const arr=JSON.parse(t.slice(a,b+1));
   if(!Array.isArray(arr))throw new Error("Answer is not a JSON array");
-  return arr.map(o=>({id:String(o.id||""),hook:String(o.hook||""),script:String(o.script||""),caption:String(o.caption||"")}));
+  return arr.map(o=>{const r={id:String(o.id||""),hook:String(o.hook||""),script:String(o.script||""),caption:String(o.caption||"")};
+    ["hook_en","script_en","caption_en"].forEach(k=>{if(o[k]!=null)r[k]=String(o[k])});return r});
 }
 const DE_WORDS=/(^|[^\p{L}])(und|der|die|das|du|dich|dein|deine|mit|für|nicht|ist|bei|wir|uns|zu|auf|noch|jetzt|heute)(?=[^\p{L}]|$)/giu;
 const EN_WORDS=/(^|[^\p{L}])(and|the|you|your|with|for|not|is|we|us|to|on|now|today|this|that)(?=[^\p{L}]|$)/giu;
@@ -518,6 +524,10 @@ function verifyScripts(p,plan,weekNums,scripts){
     if(nums.length)add(x.id,"warn","unconfirmed-number","Numbers not in the confirmed facts: "+[...new Set(nums)].join(", ")+". Check they are true.");
     if(/halal/i.test(outside)&&!/halal/i.test(p.facts||""))add(x.id,"warn","unconfirmed-claim","States something about halal, which is not a confirmed fact");
     if(/vegan/i.test(outside)&&!/vegan/i.test(p.facts||""))add(x.id,"warn","unconfirmed-claim","States something about vegan, which is not a confirmed fact");
+    if(bilingual(p)){const en=[s.hook_en,s.script_en,s.caption_en].join("\n");
+      if(!s.script_en||!s.caption_en)add(x.id,"error","translation","English translation is missing");
+      else{if(!en.includes(x.code)&&all.includes(x.code))add(x.id,"warn","translation","English translation lost the code "+x.code);
+        if((en.match(DE_WORDS)||[]).length>(en.match(EN_WORDS)||[]).length)add(x.id,"warn","translation","English translation still looks German")}}
     const de=(all.match(DE_WORDS)||[]).length,en=(all.match(EN_WORDS)||[]).length;
     if(wantDe&&en>de)add(x.id,"error","language","Looks like English, expected "+p.language);
     if(!wantDe&&de>en)add(x.id,"error","language","Looks like German, expected "+(p.language||"English"));
@@ -567,8 +577,20 @@ function verifyPlan(p,plan){
 }
 
 
-function planToJSON(p,plan){
-  return {profile:p,summary:{postsPerWeek:plan.n,recommended:plan.rec,capacity:plan.cap,postsInYear:plan.total,consideration:+plan.c.toFixed(2),
+/* Pick weeks by month ("2026-12"), list ("1-4,7") or all. A week belongs to the month its Thursday falls in. */
+function selectWeeks(plan,sel){
+  sel=sel||{};
+  if(sel.month){const m=/^(\d{4})-(\d{1,2})$/.exec(String(sel.month));if(!m)throw new Error("month must look like 2026-12");
+    const mk=+m[1]*12+(+m[2]-1);return plan.weeks.filter(w=>w.mk===mk)}
+  if(sel.weeks){const set=new Set();String(sel.weeks).split(",").forEach(part=>{const m=/^(\d+)(?:-(\d+))?$/.exec(part.trim());if(!m)throw new Error("Bad weeks value: "+sel.weeks);
+    for(let i=+m[1];i<=+(m[2]||m[1]);i++)set.add(i)});return plan.weeks.filter(w=>set.has(+w.wn))}
+  return plan.weeks;
+}
+function planToJSON(p,plan,only){
+  if(only){const keep=new Set(only.map(w=>w.wn));plan={...plan,weeks:plan.weeks.filter(w=>keep.has(w.wn)),months:plan.months.map(m=>({...m,weeks:m.weeks.filter(w=>keep.has(w.wn))})).filter(m=>m.weeks.length)}}
+  const inRange=plan.weeks.reduce((n,w)=>n+w.posts.length,0);
+  return {profile:p,...(only?{range:{from:iso(plan.weeks[0].start),to:iso(plan.weeks[plan.weeks.length-1].end),weeks:plan.weeks.length,posts:inRange}}:{}),
+    summary:{postsPerWeek:plan.n,recommended:plan.rec,capacity:plan.cap,postsInYear:plan.total,consideration:+plan.c.toFixed(2),
     archetype:plan.arch.name,why:plan.arch.why,mix:Object.fromEntries(TKEYS.map(k=>[k,plan.total?+(plan.totals[k]/plan.total).toFixed(2):0])),
     channels:plan.chOrder.map((ch,i)=>({channel:CHANNELS[ch],role:CH_ROLE[ch],main:i===0}))},
     flags:flags(plan,p),
@@ -580,6 +602,6 @@ function planToJSON(p,plan){
 }
 return {MONTHS,TYPES,TKEYS,CHANNELS,PRESETS,TYPE_DEFAULTS,PRESET_TYPE,FIELDS,CH_ROLE,
   nextMonday,iso,parseISO,fmtDay,clamp,consideration,archetype,channelWeight,buildPlan,flags,
-  promptFor,briefsFor,parseScripts,verifyScripts,verifyPlan,planToJSON,lang,
+  promptFor,briefsFor,parseScripts,verifyScripts,verifyPlan,planToJSON,lang,bilingual,selectWeeks,
   registerCountry,countryData,countries,easterSunday,resolveDay,daysForYear,planDays,closedDays,WEEKDAYS};
 });

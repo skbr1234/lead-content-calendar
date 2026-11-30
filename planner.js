@@ -15,19 +15,24 @@ Commands (all print JSON to stdout; errors print {"error":...} and exit 1):
   days     --country DE [--year 2027] [--profile FILE]
                                  Important days of that year (holidays, cultural, shopping,
                                  pop culture). With a profile: marks which fit the business
-  plan     --profile FILE [--mode growth|days|both]
-                                 52-week plan: rhythm, mix, channels, every post slot.
+  plan     --profile FILE [--mode growth|days|both] [--month 2026-12 | --weeks 1-4]
+                                 The plan (whole year unless you give a month or weeks).
                                  growth = lead posts only, days = important-day posts only,
                                  both = growth plan with important-day posts swapped in
-  prompt   --profile FILE --weeks 1-4
+  prompt   --profile FILE --weeks 1-4  (or --month 2026-12)
                                  The exact script-writing prompt per week (for agents
                                  that want to write the scripts with their own model)
-  scripts  --profile FILE --weeks 1-4 [--llm api|claude-cli] [--model ID]
+  scripts  --profile FILE --month 2026-12 (or --weeks 1-4) [--llm api|claude-cli] [--model ID]
                                  Writes scripts for those weeks with a model, then checks them
   verify   --profile FILE --scripts FILE [--weeks 1-4]
                                  Checks scripts from any source against the plan and facts
-  csv      --profile FILE [--scripts FILE] --out FILE
+  csv      --profile FILE [--scripts FILE] [--month 2026-12 | --weeks 1-4] --out FILE
                                  Spreadsheet of the year (and scripts, if given)
+
+Range: --weeks 3 (one week), --month 2026-12 (one month), nothing (whole year for plan and csv;
+weeks 1-4 for prompt and scripts). A week belongs to the month its Thursday is in.
+Language: if the profile language is not English, every hook, script and caption also comes
+in English (hook_en, script_en, caption_en). Set "translate": false in the profile to turn it off.
 
 Options:
   --profile FILE   Profile JSON (see 'schema'). Use --preset NAME instead to load an example.
@@ -69,10 +74,10 @@ function loadProfile(o){
   const miss=["name","offer","dest"].filter(k=>!p[k]);if(miss.length)fail("Profile is missing: "+miss.join(", "));
   return p;
 }
-function weekList(o,max){
-  const spec=String(o.weeks||"1-4");const set=new Set();
-  spec.split(",").forEach(part=>{const m=/^(\d+)(?:-(\d+))?$/.exec(part.trim());if(!m)fail("Bad --weeks value: "+spec);const a=+m[1],b=+(m[2]||m[1]);for(let i=a;i<=b;i++)if(i>=1&&i<=max)set.add(i)});
-  return [...set].sort((a,b)=>a-b);
+function pick(plan,o,dflt){
+  try{const W=core.selectWeeks(plan,o.month?{month:o.month}:o.weeks?{weeks:o.weeks}:dflt);
+    if((o.month||o.weeks)&&!W.length)fail("No plan weeks in that range. The plan starts "+core.iso(plan.weeks[0].start)+"; set 'start' in the profile.");return W}
+  catch(e){fail(e.message)}
 }
 function callApi(prompt,model){
   const key=process.env.ANTHROPIC_API_KEY;if(!key)return Promise.reject(new Error("ANTHROPIC_API_KEY is not set. Use --llm claude-cli, or the 'prompt' + 'verify' commands."));
@@ -91,11 +96,13 @@ function callClaudeCli(prompt,model){
     ch.stdin.end(prompt);
   });
 }
-function toCsv(p,plan,scripts){
+function toCsv(p,plan,scripts,only){
   const by=Object.fromEntries((scripts||[]).map(s=>[s.id,s]));
-  const rows=[["Week","Start","End","Post on","Important day","Month theme","Season","Post type","Format","Main channel","Also post to","Topic","Hook","Script","Caption","Call to action","Tracking code","Tracked link"]];
-  plan.months.forEach(m=>m.weeks.forEach(w=>w.posts.forEach(x=>{const s=by[x.id];
-    rows.push([w.wn,core.iso(w.start),core.iso(w.end),x.date||"",x.day?x.day.name+" ("+x.day.date+")":"",m.theme,w.season,core.TYPES[x.type].label,x.format,core.CHANNELS[x.primary],x.also.map(c=>core.CHANNELS[c]).join("; "),x.topic,s?s.hook:x.hook,s?s.script:"",s?s.caption:"",x.cta,x.code,x.utm])})));
+  const bi=core.bilingual(p);
+  const rows=[["Week","Start","End","Post on","Important day","Month theme","Season","Post type","Format","Main channel","Also post to","Topic","Hook","Script","Caption",...(bi?["Hook (English)","Script (English)","Caption (English)"]:[]),"Call to action","Tracking code","Tracked link"]];
+  const keep=only?new Set(only.map(w=>w.wn)):null;
+  plan.months.forEach(m=>m.weeks.forEach(w=>{if(keep&&!keep.has(w.wn))return;w.posts.forEach(x=>{const s=by[x.id];
+    rows.push([w.wn,core.iso(w.start),core.iso(w.end),x.date||"",x.day?x.day.name+" ("+x.day.date+")":"",m.theme,w.season,core.TYPES[x.type].label,x.format,core.CHANNELS[x.primary],x.also.map(c=>core.CHANNELS[c]).join("; "),x.topic,s?s.hook:x.hook,s?s.script:"",s?s.caption:"",...(bi?[s?s.hook_en||"":"",s?s.script_en||"":"",s?s.caption_en||"":""]:[]),x.cta,x.code,x.utm])})}));
   return "﻿"+rows.map(r=>r.map(v=>{v=String(v??"");return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(",")).join("\n");
 }
 function summarizeChecks(checks){const c={error:0,warn:0,info:0};checks.forEach(x=>c[x.severity]++);return c}
@@ -116,13 +123,15 @@ function summarizeChecks(checks){const c={error:0,warn:0,info:0};checks.forEach(
     return out({country:country.toUpperCase(),year,count:list.length,days:list},o);
   }
   const p=loadProfile(o);if(o.mode)p.mode=o.mode;if(o.country)p.country=o.country;const plan=core.buildPlan(p);
-  if(cmd==="plan")return out({...core.planToJSON(p,plan),checks:core.verifyPlan(p,plan)},o);
+  if(cmd==="plan"){const W=o.month||o.weeks?pick(plan,o):null;const keep=W?new Set(W.map(w=>"W"+w.wn)):null;
+    return out({...core.planToJSON(p,plan,W),checks:core.verifyPlan(p,plan).filter(c=>!keep||!/^W\d/.test(c.where||c.id||"")||keep.has(String(c.where).slice(0,3)))},o)}
   if(cmd==="csv"){if(!o.out)fail("csv needs --out FILE");let sc=null;if(o.scripts){{const raw=JSON.parse(fs.readFileSync(o.scripts,"utf8"));sc=core.parseScripts(Array.isArray(raw)?raw:raw.scripts)}}
-    fs.writeFileSync(o.out,toCsv(p,plan,sc));process.stdout.write(JSON.stringify({written:o.out,rows:plan.total})+"\n");return}
-  const weeks=weekList(o,plan.weeks.length);const W=plan.weeks.filter(w=>weeks.includes(+w.wn));
+    const W=o.month||o.weeks?pick(plan,o):null;
+    fs.writeFileSync(o.out,toCsv(p,plan,sc,W));process.stdout.write(JSON.stringify({written:o.out,rows:W?W.reduce((n,w)=>n+w.posts.length,0):plan.total})+"\n");return}
+  const W=pick(plan,o,{weeks:"1-4"});const weeks=W.map(w=>+w.wn);
   if(cmd==="prompt")return out({weeks:W.map(w=>({week:w.wn,postIds:w.posts.map(x=>x.id),prompt:core.promptFor(p,[w])}))},o);
   if(cmd==="verify"){if(!o.scripts)fail("verify needs --scripts FILE");let sc;try{{const raw=JSON.parse(fs.readFileSync(o.scripts,"utf8"));sc=core.parseScripts(Array.isArray(raw)?raw:raw.scripts)}}catch(e){fail("Can't read scripts: "+e.message)}
-    const ids=new Set(sc.map(s=>s.id));const wk=o.weeks?weeks:plan.weeks.filter(w=>w.posts.some(x=>ids.has(x.id))).map(w=>+w.wn);
+    const ids=new Set(sc.map(s=>s.id));const wk=o.weeks||o.month?weeks:plan.weeks.filter(w=>w.posts.some(x=>ids.has(x.id))).map(w=>+w.wn);
     const checks=core.verifyScripts(p,plan,wk,sc);return out({weeks:wk,counts:summarizeChecks(checks),checks},o)}
   if(cmd==="scripts"){
     const llm=o.llm||(process.env.ANTHROPIC_API_KEY?"api":"claude-cli");const call=llm==="api"?callApi:llm==="claude-cli"?callClaudeCli:null;
