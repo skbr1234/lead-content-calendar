@@ -87,7 +87,7 @@ const TYPE_DEFAULTS={
   other:{}
 };
 const PRESET_TYPE={food:"food",it:"it",interior:"design",clinic:"clinic",trades:"trades"};
-const FIELDS=["type","name","what","audience","scope","location","ticket","currency","freq","cycle","ideal","offer","lead","dest","prefix","keyword","questions","facts","events","capacity","start","language","country","closedDays","mode"];
+const FIELDS=["type","name","what","audience","scope","location","ticket","currency","freq","cycle","ideal","offer","lead","dest","prefix","keyword","questions","facts","events","capacity","start","language","country","closedDays","closedDates","mode","unconfirmed"];
 
 function nextMonday(){const d=new Date();d.setHours(0,0,0,0);const add=(8-d.getDay())%7||7;d.setDate(d.getDate()+add);return iso(d)}
 function iso(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
@@ -196,6 +196,25 @@ function closedDays(p){
   if(!Array.isArray(v))v=String(v).split(/[\s,;]+/);
   return [...new Set(v.map(x=>typeof x==="number"?x:/^\d$/.test(String(x).trim())?+x:WD_ALIAS[String(x).trim().toLowerCase().replace(/\.$/,"")]).filter(x=>x>=0&&x<=6))];
 }
+/* Specific closed dates: "2026-12-24", "12-24" (every year), or ranges "12-24..12-26". */
+function closedDateSet(p){
+  let v=p.closedDates;if(!v)return{full:new Set(),yearly:new Set()};
+  if(!Array.isArray(v))v=String(v).split(/[\n,;]+/);
+  const full=new Set(),yearly=new Set();
+  v.map(x=>String(x).trim()).filter(Boolean).forEach(x=>{
+    const [a,b]=x.split("..").map(t=>t.trim());
+    const pa=/^(\d{4})-(\d{2})-(\d{2})$/.exec(a),ya=/^(\d{1,2})-(\d{1,2})$/.exec(a);
+    if(pa){const d=new Date(+pa[1],+pa[2]-1,+pa[3]);const e=b?parseISO(b)||d:d;for(const c=new Date(d);c<=e;c.setDate(c.getDate()+1))full.add(iso(c))}
+    else if(ya){const d=new Date(2000,+ya[1]-1,+ya[2]);const yb=b&&/^(\d{1,2})-(\d{1,2})$/.exec(b);const e=yb?new Date(2000,+yb[1]-1,+yb[2]):d;
+      for(const c=new Date(d);c<=e;c.setDate(c.getDate()+1))yearly.add(iso(c).slice(5))}
+  });
+  return{full,yearly};
+}
+function isClosed(p,date,cache){
+  const c=cache||closedDateSet(p);const k=iso(date);
+  return closedDays(p).includes(date.getDay())||c.full.has(k)||c.yearly.has(k.slice(5));
+}
+function nextOpen(p,date,dir,cache){const d=new Date(date);for(let i=0;i<14;i++){d.setDate(d.getDate()+dir);if(!isClosed(p,d,cache))return d}return null}
 function dayFits(day,p){
   const f=day.fit||["all"];
   if(day.match&&(p.what||p.name||p.facts)&&!new RegExp(day.match,"i").test([p.what,p.name,p.facts,p.keyword,p.offer].join(" ")))return false;
@@ -216,7 +235,7 @@ function daysForYear(code,year,p){
 /* Days that matter for this plan, between from and to (Dates), merged by date, with the posting date
    moved to an open day. Includes the profile's own events (they always apply). */
 function planDays(p,from,to){
-  const out=[];const closed=closedDays(p);
+  const out=[];const closed=closedDays(p);const cds=closedDateSet(p);
   const yrs=[from.getFullYear(),to.getFullYear()];if(yrs[0]===yrs[1])yrs.pop();
   // somber days (quiet) never get a post: K wants happy, celebratory days only
   if(p.country)yrs.forEach(y=>daysForYear(p.country,y,p).forEach(x=>{if(x.applies&&!x.quiet)out.push(x)}));
@@ -231,13 +250,21 @@ function planDays(p,from,to){
     const main=list[0];const rest=list.slice(1).filter(x=>x.name.toLowerCase()!==main.name.toLowerCase()&&!(x.own&&!main.own));
     const date=main.date;const lead=Math.max(...list.map(x=>x.lead));
     let post=new Date(date);post.setDate(post.getDate()-lead);
-    const closedOnDay=closed.includes(date.getDay());
+    const closedOnDay=isClosed(p,date,cds);
     let moved=0;while(closed.includes(post.getDay())&&moved<6){post.setDate(post.getDate()-1);moved++}
+    // closed on the posting day too (e.g. Christmas Day): the post becomes a greeting with no offer
+    const greeting=isClosed(p,post,cds);
+    const reopen=closedOnDay?nextOpen(p,date,1,cds):null, lastOpen=closedOnDay?(isClosed(p,post,cds)?null:(()=>{let d=new Date(date);for(let i=0;i<14;i++){d.setDate(d.getDate()-1);if(d<post)return post;if(!isClosed(p,d,cds))return d}return post})()):null;
     // a small day that falls on a closed day is skipped; a bigger one is posted on the last open day before it
     if(closedOnDay&&main.imp<2&&!main.own)return null;
     return{...main,also:rest.map(x=>x.name),imp:Math.max(...list.map(x=>x.imp)),quiet:list.some(x=>x.quiet&&x.imp>=main.imp)||main.quiet,
-      lead,postDate:post,closedOnDay,movedDays:moved};
-  });
+      lead,postDate:post,closedOnDay,movedDays:moved,greeting,reopen,lastOpen};
+  }).filter(Boolean);
+  // after closed holidays, a "we're back" post on the first open day, carrying the offer
+  const L=lang(p);const seenBack=new Set(merged.map(x=>iso(x.postDate)));
+  merged.filter(x=>x.closedOnDay&&x.reopen&&x.imp>=2&&!closed.includes(x.date.getDay())).forEach(x=>{const k=iso(x.reopen);if(seenBack.has(k))return;seenBack.add(k);
+    merged.push({id:"reopen-"+k,date:x.reopen,postDate:new Date(x.reopen),name:L.backName,en:"We're open again",cat:"own",imp:2,quiet:false,closed:"",lead:0,approx:false,
+      idea:L.backIdea(x.name),note:"",own:true,applies:true,also:[],closedOnDay:false,movedDays:0,greeting:false,reopen:null,lastOpen:null,back:true})});
   return merged.filter(x=>x&&x.date>=from&&x.date<=to).sort((a,b)=>a.postDate-b.postDate||b.imp-a.imp);
 }
 function sameName(own,day){const a=own.toLowerCase();return [day.name,day.en].some(n=>{n=String(n).toLowerCase();return a.includes(n)||n.includes(a)})}
@@ -319,7 +346,7 @@ function buildPlan(p){
       const also=supported.slice(1,4);
       let topic;
       if(t==="proof"){const list=(c<.5?L.proofFast:L.proofSlow);topic=list[used.proof%list.length](p);used.proof++}
-      else if(t==="offer"){const o=p.offer||L.theOffer;const ang=L.offerAngles[used.offer%L.offerAngles.length];used.offer++;
+      else if(t==="offer"){const o=offerText(p,L);const ang=L.offerAngles[used.offer%L.offerAngles.length];used.offer++;
         const ev0=evs.find(e=>!wkDays.some(x=>x.name===e.label));
         topic=(ev0&&!weekTopics.some(x=>x.startsWith(ev0.label))?ev0.label+": "+o:ang(o));
         if(weekTopics.includes(topic))topic=L.offerAngles[used.offer++%L.offerAngles.length](o)}
@@ -330,7 +357,7 @@ function buildPlan(p){
       weekTopics.push(topic);
       const hook=L.hook[t](topic,p,shortIdeal);
       const ctaStyle=c<.4?"code":(j%2?"keyword":"link");
-      const cta=L.cta[ctaStyle](code,(p.keyword||"INFO").toUpperCase(),p.offer||L.theOffer);
+      const cta=L.cta[ctaStyle](code,(p.keyword||"INFO").toUpperCase(),offerText(p,L));
       const pid="W"+wn+"-"+(j+1);
       const utm=p.dest?p.dest+(p.dest.includes("?")?"&":"?")+"utm_source="+primary+"&utm_medium=social&utm_campaign="+code.toLowerCase()+"&utm_content="+pid.toLowerCase()+"-"+t:"";
       return{id:pid,type:t,format,primary,also,topic,hook,cta,code,utm};
@@ -346,11 +373,12 @@ function buildPlan(p){
       const label=L.dayName(x);
       const topic=label+(x.also.length?" (+ "+x.also.join(", ")+")":"")+(x.idea?": "+x.idea:"");
       const hook=L.dayHook(label,x,p);
-      const cta=x.quiet?L.quietCta:L.cta[c<.4?"code":"link"](code,(p.keyword||"INFO").toUpperCase(),p.offer||L.theOffer);
+      const cta=x.quiet?L.quietCta:x.greeting?L.closedCta(x.reopen):L.cta[c<.4?"code":"link"](code,(p.keyword||"INFO").toUpperCase(),offerText(p,L));
       const utm=p.dest?p.dest+(p.dest.includes("?")?"&":"?")+"utm_source="+primary+"&utm_medium=social&utm_campaign="+code.toLowerCase()+"&utm_content="+pid.toLowerCase()+"-day-"+x.id:"";
       posts.push({id:pid,type:"day",format,primary,also,topic,hook,cta,code,utm,date:iso(x.postDate),
         day:{id:x.id,name:x.name,en:x.en,date:iso(x.date),cat:x.cat,imp:x.imp,quiet:x.quiet,closed:x.closed,idea:x.idea,approx:x.approx,
-          also:x.also,closedOnDay:x.closedOnDay,lead:x.lead,own:!!x.own,note:x.note}});
+          also:x.also,closedOnDay:x.closedOnDay,lead:x.lead,own:!!x.own,note:x.note,greeting:!!x.greeting,
+          reopen:x.reopen?iso(x.reopen):undefined,lastOpen:x.lastOpen?iso(x.lastOpen):undefined,back:!!x.back}});
     });
     count=posts.length;
     // Google profile: weekly, attach to the offer or proof post if it is selected but unused this week
@@ -392,6 +420,9 @@ const LANG={
     dayName:x=>x.en||x.name,
     dayHook:(n,x,p)=>x.quiet?n+": a quiet day. A short, respectful note.":x.closedOnDay?n+" falls on a day we're closed. Plan ahead.":n+(x.lead?" is coming up":" is today")+(p.scope==="local"&&p.location?" in "+p.location:""),
     quietCta:"Opening hours: Link in Bio",
+    offerTodo:"[offer: needs client input]",
+    closedCta:d=>"We're closed today. Back on "+(d?WD_LONG[d.getDay()]+", "+fmtDay(d):"[date]"),
+    backName:"We're open again",backIdea:n=>"Back after "+n+": welcome everyone back, make the offer",
     theme:{peak:"Busy season: push the offer hard",pre:"Build trust before the busy season",lowFast:"Quiet month: bring regulars back",lowSlow:"Quiet month: fill next quarter's pipeline",answering:"Answering: ",why:"Why customers choose "}},
   de:{idealFallback:"deine Wunschkunden",theOffer:"das Angebot",
     offerAngles:[o=>o,o=>"Zum ersten Mal hier? "+o,o=>"Heute ein Grund, uns zu testen: "+o,o=>o+": so löst du es ein"],
@@ -403,11 +434,21 @@ const LANG={
     dayName:x=>x.name,
     dayHook:(n,x,p)=>x.quiet?n+": ein stiller Tag. Kurz und respektvoll.":x.closedOnDay?n+" fällt auf unseren Ruhetag. Plan vor.":n+(x.lead?" steht vor der Tür":" ist heute")+(p.scope==="local"&&p.location?" in "+p.location:""),
     quietCta:"Öffnungszeiten: Link in Bio",
+    offerTodo:"[Angebot: needs client input]",
+    closedCta:d=>"Heute haben wir geschlossen. Wir sind ab "+(d?["Sonntag","Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag"][d.getDay()]+", "+d.getDate()+"."+(d.getMonth()+1)+".":"[Datum]")+" wieder da",
+    backName:"Wieder geöffnet",backIdea:n=>"Back after "+n+": welcome everyone back, make the offer",
     theme:{peak:"Hochsaison: Angebot voll pushen",pre:"Vertrauen aufbauen vor der Hochsaison",lowFast:"Ruhiger Monat: Stammkunden zurückholen",lowSlow:"Ruhiger Monat: Anfragen fürs nächste Quartal sammeln",answering:"Wir beantworten: ",why:"Warum Kunden sich für uns entscheiden: "}}
 };
 function lang(p){return /^(de|deutsch|german)/i.test((p.language||"").trim())?LANG.de:LANG.en}
 // K is learning German: when posts are not in English, every hook, script and caption also comes in English
 function bilingual(p){return !/^(en|english|englisch)/i.test((p.language||"English").trim())&&p.translate!==false}
+// Fields the business has not confirmed. The tool never presents them as fact: they become "needs client input".
+const FIELD_LABEL={offer:"First-step offer",ideal:"Ideal customer",ticket:"Average order value",questions:"Customer questions",peaks:"Busy months",lows:"Quiet months",
+  capacity:"Posts per week",events:"Own key dates",facts:"Facts",closedDates:"Closed dates",keyword:"Comment keyword",what:"What the business sells"};
+function unconfirmed(p){let u=p.unconfirmed||[];if(!Array.isArray(u))u=String(u).split(/[\s,;]+/);return u.filter(Boolean)}
+function needsInput(p){return unconfirmed(p).map(k=>{let v=p[k];if((k==="peaks"||k==="lows")&&Array.isArray(v))v=v.map(m=>MONTHS[m]);
+  return{field:k,label:FIELD_LABEL[k]||k,current:(Array.isArray(v)?v.join("; "):String(v??"")).replace(/\s*\n\s*/g,"; ")}})}
+function offerText(p,L){return unconfirmed(p).includes("offer")?L.offerTodo:(p.offer||L.theOffer)}
 function lowerFirst(s){return s?s[0].toLowerCase()+s.slice(1):s}
 
 function flags(plan,p){
@@ -424,6 +465,7 @@ function flags(plan,p){
   if(p.cycle==="same"&&(p.freq==="yearly"||p.freq==="once"))f.push("Urgent, rare purchase: nobody follows this kind of business until they need it, then they search. Your Google profile, reviews and a fast phone answer will bring more customers than posts. Keep posting light and focused on proof and trust.");
   if(!p.dest)f.push("No lead link yet. Without it nothing in this plan can be measured. Add a booking, order or WhatsApp link.");
   if(((p.questions||"").split("\n").filter(s=>s.trim()).length)<5)f.push("Fewer than 5 real customer questions. Topics will be generic. Collect questions from DMs, emails, calls and reviews.");
+  if(unconfirmed(p).length)f.push("Needs client input: "+needsInput(p).map(x=>x.label).join(", ")+". The plan uses placeholders or rough defaults for these until the business confirms them.");
   if(!p.offer)f.push("No entry offer. Posts need one small, risk-free next step, or they get likes and no leads.");
   (p.channels||[]).forEach(ch=>{if(channelWeight(ch,p,plan.c)<.2)f.push(CHANNELS[ch]+" rarely brings customers for this type of business. Consider dropping it and putting that effort into your main channel.")});
   if(!(p.channels||[]).length)f.push("No channels chosen. Click 'Use recommended channels'.");
@@ -432,13 +474,16 @@ function flags(plan,p){
 }
 
 const CYCLE_LABEL={same:"same day",days:"a few days",weeks:"a few weeks",months:"1 to 3 months",quarters:"3 months or more"};
+function wdDate(s){if(!s)return"[date]";const d=parseISO(s);return WD_LONG[d.getDay()]+" "+s}
 function briefsFor(p,weeks){
   return weeks.flatMap(w=>w.posts.map(x=>({id:x.id,week:w.wn,dates:fmtDay(w.start)+"-"+fmtDay(w.end),season:w.season,event:w.events.map(e=>e.label).join(", ")||undefined,
     type:x.type,type_job:TYPES[x.type].job,format:x.format,channel:CHANNELS[x.primary],topic:x.topic,cta:x.cta,code:x.code,
     ...(x.day?{post_on:WD_LONG[parseISO(x.date).getDay()]+" "+x.date,day:x.day.name,day_date:WD_LONG[parseISO(x.day.date).getDay()]+" "+x.day.date,day_idea:x.day.idea||undefined,also_that_day:x.day.also.length?x.day.also:undefined,
-      tone:x.day.quiet?"quiet":"normal",
-      note:[x.day.closedOnDay?"The business is closed on "+x.day.date+": post before, never say 'come today'.":"",
-        x.day.closed==="most"?"Public holiday: many businesses are closed. Only say the business is open that day if CONFIRMED FACTS say so; otherwise write [opening hours on the holiday].":"",
+      tone:x.day.quiet?"quiet":x.day.greeting?"greeting":"normal",
+      note:[x.day.greeting?"The business is CLOSED today and on "+x.day.date+". Write a warm holiday greeting only: no offer, no code, no ordering, no 'Link in Bio' for orders. Say plainly that you are closed and when you are back: "+wdDate(x.day.reopen)+".":
+        x.day.closedOnDay?"The business is CLOSED on "+x.day.date+" (no orders, no pre-orders). Never say 'come today' or that you are open that day. Push the offer to the open days: last chance to order is "+wdDate(x.day.lastOpen)+", back on "+wdDate(x.day.reopen)+".":"",
+        x.day.back?"First open day after the holiday closure. Welcome people back and make the offer.":"",
+        !x.day.closedOnDay&&x.day.closed==="most"?"Public holiday: many businesses are closed. Only say the business is open that day if CONFIRMED FACTS say so; otherwise write [opening hours on the holiday].":"",
         x.day.approx?"The exact date can shift by a day: don't print the date.":"",x.day.note].filter(Boolean).join(" ")||undefined}:{})})));
 }
 function promptFor(p,weeks){
@@ -449,7 +494,8 @@ function promptFor(p,weeks){
 "BUSINESS",
 "Name: "+p.name,"Sells: "+p.what,"Sells to: "+(p.audience==="b2b"?"businesses":"consumers")+", area: "+p.scope+(p.location?" ("+p.location+")":""),
 "Average sale: "+p.ticket+" "+p.currency+". Time to decide: "+(CYCLE_LABEL[p.cycle]||p.cycle)+".",
-"Ideal customer: "+p.ideal,"Entry offer: "+p.offer,"A lead is: "+p.lead,
+"Ideal customer: "+p.ideal+(unconfirmed(p).includes("ideal")?" (a guess, not confirmed by the business)":""),
+"Entry offer: "+(unconfirmed(p).includes("offer")?"NOT CONFIRMED YET. Write it only as the placeholder "+lang(p).offerTodo+", never invent one.":p.offer),"A lead is: "+p.lead,
 "",
 "CONFIRMED FACTS (the only facts you may state)",
 (p.facts||"").trim()||"(none given)",
@@ -499,7 +545,9 @@ function wc(s){return (String(s||"").match(/\S+/g)||[]).length}
 function verifyScripts(p,plan,weekNums,scripts){
   const posts=plan.weeks.filter(w=>weekNums.includes(+w.wn)).flatMap(w=>w.posts);
   const byId=Object.fromEntries(scripts.map(s=>[s.id,s]));
-  const facts=(p.facts||"")+" "+(p.offer||"")+" "+(p.location||"")+" "+(p.name||"");
+  const cds=closedDateSet(p);const dateBits=[...cds.full].flatMap(k=>{const d=parseISO(k);return[d.getDate()+"."+(d.getMonth()+1),String(d.getFullYear())]});
+  posts.forEach(x=>{if(x.day)[x.date,x.day.date,x.day.reopen,x.day.lastOpen].filter(Boolean).forEach(k=>{const d=parseISO(k);dateBits.push(d.getDate()+"."+(d.getMonth()+1),String(d.getDate()),String(d.getFullYear()))})});
+  const facts=(p.facts||"")+" "+(unconfirmed(p).includes("offer")?"":(p.offer||""))+" "+(p.location||"")+" "+(p.name||"")+" "+dateBits.join(" ");
   const norm=n=>n.replace(",",".").replace(/\.0+$/,"");
   const factNums=new Set((facts.match(/\d+(?:[.,]\d+)?/g)||[]).map(norm));
   const wantDe=lang(p)===LANG.de;
@@ -511,9 +559,11 @@ function verifyScripts(p,plan,weekNums,scripts){
     const all=[s.hook,s.script,s.caption].join("\n");
     const key=(p.keyword||"").toUpperCase();
     const needs=x.cta.includes(x.code)?x.code:(key&&x.cta.toUpperCase().includes(key)?key:x.code);
-    if(x.day&&x.day.quiet){if(/(rabatt|discount|gratis|free|%|angebot|deal|sale)/i.test(all.replace(/\[[^\]]*\]/g," ")))add(x.id,"warn","quiet-day","Sales language on a quiet day ("+x.day.name+")")}
+    if(x.day&&x.day.greeting){if(/(rabatt|discount|gratis|kostenlos|free|%|deal|sale|jetzt bestell|order now)/i.test(all.replace(/\[[^\]]*\]/g," ").split(x.code).join(" ")))add(x.id,"warn","closed-greeting","Closed that day, but the post sells or asks people to order")
+      if(all.includes(x.code))add(x.id,"error","closed-greeting","Closed that day, but the post carries the code "+x.code)}
+    else if(x.day&&x.day.quiet){if(/(rabatt|discount|gratis|free|%|angebot|deal|sale)/i.test(all.replace(/\[[^\]]*\]/g," ")))add(x.id,"warn","quiet-day","Sales language on a quiet day ("+x.day.name+")")}
     else if(x.day&&!new RegExp(escRe(x.day.name.split(/[ /(]/)[0])+"|"+escRe((x.day.en||"").split(/[ /(]/)[0]),"i").test(all))add(x.id,"warn","day-missing","The post doesn't mention "+x.day.name);
-    if(!(x.day&&x.day.quiet)&&!all.includes(needs))add(x.id,"error","cta","Tracking code or keyword '"+needs+"' is missing");
+    if(!(x.day&&(x.day.quiet||x.day.greeting))&&!all.includes(needs))add(x.id,"error","cta","Tracking code or keyword '"+needs+"' is missing");
     if(wc(s.hook)>12)add(x.id,"warn","hook-length","Hook has "+wc(s.hook)+" words (max 12)");
     if(hooks[s.hook])add(x.id,"warn","duplicate-hook","Same hook as "+hooks[s.hook]);hooks[s.hook]=x.id;
     const tags=(String(s.caption||"").match(/#[\p{L}\d_]+/gu)||[]).length;if(tags>3)add(x.id,"warn","hashtags",tags+" hashtags (max 3)");
@@ -577,6 +627,38 @@ function verifyPlan(p,plan){
 }
 
 
+/* A readable report made only from the plan, the scripts and the checks: nothing is written by hand. */
+function reportMarkdown(p,plan,weeks,scripts,checks){
+  const by=Object.fromEntries((scripts||[]).map(s=>[s.id,s]));const bi=bilingual(p);
+  const wd=s=>{const d=parseISO(s);return WEEKDAYS[d.getDay()]+" "+fmtDay(d)};
+  const posts=weeks.flatMap(w=>w.posts);
+  const L=[];
+  L.push("# "+(p.name||"Plan")+": "+fmtDay(weeks[0].start)+" "+weeks[0].start.getFullYear()+" to "+fmtDay(weeks[weeks.length-1].end)+" "+weeks[weeks.length-1].end.getFullYear());
+  L.push("");
+  L.push("Made by the Lead Content Calendar tool. Mode: "+({growth:"growth plan",days:"important days only",both:"growth plan plus important days"}[plan.mode])+". "+
+    (p.country?"Country: "+((countryData(p.country)||{}).en||p.country)+". ":"")+(closedDays(p).length?"Closed every "+closedDays(p).map(d=>WD_LONG[d]).join(", ")+". ":"")+
+    (p.closedDates&&String(p.closedDates).length?"Closed dates: "+(Array.isArray(p.closedDates)?p.closedDates.join(", "):p.closedDates)+". ":"")+posts.length+" posts.");
+  L.push("");
+  L.push("| Post | Post on | "+(plan.mode==="growth"?"Type":"Day")+" | Format | Code |");L.push("|---|---|---|---|---|");
+  posts.forEach(x=>L.push("| "+x.id+" | "+(x.date?wd(x.date):"week of "+fmtDay(weeks.find(w=>w.posts.includes(x)).start))+" | "+(x.day?x.day.name+(x.day.greeting?" (closed: greeting only)":x.day.closedOnDay?" (closed that day)":""):TYPES[x.type].label)+" | "+x.format+" | "+(x.day&&x.day.greeting?"none":x.code)+" |"));
+  const ni=needsInput(p);const ph={};
+  // fill-in gaps only: brackets that open a line are shot or photo notes, not gaps
+  posts.forEach(x=>{const s=by[x.id];if(!s)return;(String(s.script+"\n"+s.caption).replace(/^\s*\[[^\]]*\]/gm,"").match(/\[[^\]]*\]/g)||[]).filter(b=>!/^\[(shot|szene|bild|foto|photo|clip|kamera|camera|slide|folie|on-screen|einblendung|text|close|nahaufnahme|schnitt)/i.test(b)).forEach(b=>(ph[b]=ph[b]||[]).push(x.id))});
+  L.push("");L.push("## Needs client input");L.push("");
+  if(!ni.length&&!Object.keys(ph).length)L.push("Nothing open.");
+  ni.forEach(x=>L.push("- **"+x.label+"** is not confirmed"+(x.current?" (rough default in the profile: "+(x.current.length>140?x.current.slice(0,137)+"…":x.current)+")":"")+"."));
+  Object.entries(ph).forEach(([b,ids])=>L.push("- "+b+" in "+[...new Set(ids)].join(", ")));
+  const ch=(checks||[]).filter(c=>c.severity!=="info");
+  L.push("");L.push("## Automatic checks");L.push("");
+  L.push(ch.length?ch.map(c=>"- "+c.severity+" · "+(c.id||c.where)+": "+c.detail).join("\n"):"No errors or warnings.");
+  posts.forEach(x=>{const s=by[x.id];L.push("");L.push("---");L.push("");
+    L.push("## "+x.id+" · "+(x.day?x.day.name:TYPES[x.type].label)+(x.date?" · post on "+wd(x.date):"")+" · "+x.format+" · "+CHANNELS[x.primary]);L.push("");
+    if(!s){L.push("_No script written yet._");return}
+    L.push("### "+(p.language||"Post")+" (to post)");L.push("");L.push("**Hook:** "+s.hook);L.push("");L.push(s.script.replace(/\n/g,"  \n"));L.push("");L.push("**Caption:** "+s.caption.replace(/\n+/g," "));
+    if(bi){L.push("");L.push("### English (to read)");L.push("");L.push("**Hook:** "+(s.hook_en||"(missing)"));L.push("");L.push(String(s.script_en||"(missing)").replace(/\n/g,"  \n"));L.push("");L.push("**Caption:** "+String(s.caption_en||"(missing)").replace(/\n+/g," "))}
+    if(x.utm&&!(x.day&&x.day.greeting)){L.push("");L.push("Tracked link: `"+x.utm+"`")}});
+  return L.join("\n")+"\n";
+}
 /* Pick weeks by month ("2026-12"), list ("1-4,7") or all. A week belongs to the month its Thursday falls in. */
 function selectWeeks(plan,sel){
   sel=sel||{};
@@ -602,6 +684,6 @@ function planToJSON(p,plan,only){
 }
 return {MONTHS,TYPES,TKEYS,CHANNELS,PRESETS,TYPE_DEFAULTS,PRESET_TYPE,FIELDS,CH_ROLE,
   nextMonday,iso,parseISO,fmtDay,clamp,consideration,archetype,channelWeight,buildPlan,flags,
-  promptFor,briefsFor,parseScripts,verifyScripts,verifyPlan,planToJSON,lang,bilingual,selectWeeks,
+  promptFor,briefsFor,parseScripts,verifyScripts,verifyPlan,planToJSON,lang,bilingual,selectWeeks,reportMarkdown,needsInput,closedDateSet,isClosed,
   registerCountry,countryData,countries,easterSunday,resolveDay,daysForYear,planDays,closedDays,WEEKDAYS};
 });

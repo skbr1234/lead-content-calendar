@@ -31,7 +31,16 @@ node planner.js plan --profile client.json --mode days              # only impor
 node planner.js plan --profile client.json --mode both              # growth plan + important days
 ```
 
-Profile fields: `country` (e.g. `DE`), `closedDays` (e.g. `["Wed"]`), `mode` (`growth`, `days` or `both`).
+Profile fields: `country` (e.g. `DE`), `closedDays` (e.g. `["Wed"]`), `closedDates` (e.g. `["2026-12-24..2026-12-26", "12-31"]`), `mode` (`growth`, `days` or `both`).
+
+Closed dates: a day post on a closed date becomes a greeting with no offer or code. If the post goes out before a closed day, it says when the last open day is. A "we're open again" post with the offer is added on the first open day after.
+
+## Unknowns and English
+
+- `unconfirmed`: list the profile fields the business hasn't confirmed (e.g. `["offer", "ideal"]`). The tool never states them as fact: the offer becomes `[offer: needs client input]`, and the report lists every open item under "Needs client input".
+- If posts are not in English, every hook, script and caption also comes in English (`hook_en`, `script_en`, `caption_en`).
+- `report --profile FILE --scripts FILE --month 2026-12 --out report.md` makes the readable document from the plan, scripts and checks. Nothing in it is written by hand.
+- Ranges: `--weeks 3`, `--month 2026-12`, or nothing for the whole year.
 
 How it works:
 

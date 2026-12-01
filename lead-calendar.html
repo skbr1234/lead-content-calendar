@@ -250,6 +250,7 @@ details.en .script{margin-top:4px;border-style:dashed}
             <div><h3>Busy months</h3><div class="chips" id="peaks"></div></div>
             <div><h3>Quiet months</h3><div class="chips" id="lows"></div></div>
             <label>Key dates <small>One per line, as MM-DD Name</small><textarea id="events" rows="3"></textarea></label>
+            <label>Closed dates <small>One per line: 2026-12-24..2026-12-26, or 12-31 for every year. Greeting posts only, no offers.</small><textarea id="closedDates" rows="3"></textarea></label>
           </fieldset>
           <fieldset>
             <legend>Channels and effort</legend>
@@ -373,6 +374,7 @@ function buildChips(){
   const dy=$("dYear");dy.textContent="";const now=new Date(),y0=now.getFullYear();for(let y=y0;y<=y0+3;y++)dy.append(new Option(String(y),String(y)));dy.value=String(now.getMonth()>=9?y0+1:y0);
 }
 function writeForm(p){
+  if(Array.isArray(p.closedDates))p={...p,closedDates:p.closedDates.join("\n")};
   FIELDS.forEach(k=>{if($(k))$(k).value=p[k]??""});
   document.querySelectorAll('input[name="peaks"]').forEach(x=>x.checked=(p.peaks||[]).includes(+x.value));
   document.querySelectorAll('input[name="lows"]').forEach(x=>x.checked=(p.lows||[]).includes(+x.value));
@@ -383,6 +385,7 @@ function writeForm(p){
 function readForm(){
   const p={};FIELDS.forEach(k=>{if($(k)&&"value" in $(k))p[k]=$(k).value});
   p.closedDays=[...document.querySelectorAll('input[name="closedDays"]:checked')].map(x=>+x.value);
+  if(P&&P.unconfirmed)p.unconfirmed=P.unconfirmed;
   p.ticket=+p.ticket||0;p.capacity=+p.capacity||0;
   p.peaks=[...document.querySelectorAll('input[name="peaks"]:checked')].map(x=>+x.value);
   p.lows=[...document.querySelectorAll('input[name="lows"]:checked')].map(x=>+x.value);
@@ -578,6 +581,7 @@ const STEPS=[
   {key:"country",q:"Which country is the business in?",help:"Used for holidays, festivals and shopping days like Black Friday. National days only.",kind:"options",
     options:()=>COUNTRIES.map(c=>[c.code,c.en]).concat([["","Another country (no holiday list yet)"]]),required:false},
   {key:"closedDays",q:"Which days are you closed?",help:"Posts about a holiday never land on a day you're closed. Tap all that apply, or skip if you're open every day.",kind:"weekdays",required:false},
+  {key:"closedDates",q:"Any dates you're closed?",help:"Holidays or vacation, one per line, like 2026-12-24..2026-12-26 or 12-31 (every year). On these days the plan posts a greeting only, with no offer, and moves the offer to the open days around them.",kind:"area",rows:4,required:false},
   {key:"mode",q:"Which posts should the plan include?",help:"The growth plan brings leads every week. Important-day posts use holidays and special days as a reason to buy.",kind:"options",
     options:()=>[["both","Both: growth plan plus important days"],["growth","Growth plan only"],["days","Important days only"]],required:true},
   {key:"capacity",q:"How many posts can you really make each week?",help:"Be honest. Posting steadily at a lower number brings more customers than starting high and stopping.",kind:"options",options:()=>[[2,"2 a week"],[3,"3 a week"],[4,"4 a week"],[5,"5 a week"],[7,"Every day"]],required:true}
@@ -585,7 +589,7 @@ const STEPS=[
 const WZ={i:0,d:null};
 function showWizard(on){$("wizard").hidden=!on;$("mainGrid").hidden=on;$("redoBtn").hidden=on;$("newBtn").hidden=on;$("exportBtn").hidden=on}
 function startWizard(fromExisting){WZ.i=0;WZ.d=fromExisting&&!IS_EXAMPLE?{...P}:{type:"",name:"",location:"",what:"",ideal:"",offer:"",dest:"",questions:"",facts:"",language:"English",capacity:3,start:nextMonday(),
-  audience:"b2c",scope:"local",ticket:50,currency:"EUR",freq:"monthly",cycle:"days",channels:["instagram","facebook","gbp"],peaks:[],lows:[],events:"",lead:"First enquiry or order",keyword:"INFO",country:"",closedDays:[],mode:"both"};showWizard(true);renderStep()}
+  audience:"b2c",scope:"local",ticket:50,currency:"EUR",freq:"monthly",cycle:"days",channels:["instagram","facebook","gbp"],peaks:[],lows:[],events:"",lead:"First enquiry or order",keyword:"INFO",country:"",closedDays:[],closedDates:"",mode:"both"};showWizard(true);renderStep()}
 function stepValue(st){if(st.kind==="weekdays")return closedDays(WZ.d).length?"1":"";if(st.kind==="pair")return st.fields.every(([k])=>String(WZ.d[k]||"").trim());return String(WZ.d[st.key]??"").trim()}
 function renderStep(){
   const st=STEPS[WZ.i],card=$("wzCard");card.textContent="";

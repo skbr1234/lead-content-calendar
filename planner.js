@@ -26,6 +26,9 @@ Commands (all print JSON to stdout; errors print {"error":...} and exit 1):
                                  Writes scripts for those weeks with a model, then checks them
   verify   --profile FILE --scripts FILE [--weeks 1-4]
                                  Checks scripts from any source against the plan and facts
+  report   --profile FILE --scripts FILE [--month 2026-12 | --weeks 1-4] --out FILE.md
+                                 Readable report (scripts, English, needs client input, checks),
+                                 made only from the plan and the scripts
   csv      --profile FILE [--scripts FILE] [--month 2026-12 | --weeks 1-4] --out FILE
                                  Spreadsheet of the year (and scripts, if given)
 
@@ -52,9 +55,11 @@ const SCHEMA={
   questions:"Real customer questions, one per line",facts:"Confirmed facts the scripts may state (hours, phone, prices), one per line. Anything else becomes a [placeholder].",
   peaks:"Busy months, array of 0-11 (0 = Jan)",lows:"Quiet months, array of 0-11",events:"Key dates, one per line as MM-DD Name",
   channels:"Array of instagram|tiktok|facebook|linkedin|gbp|youtube|pinterest|whatsapp",capacity:"Posts the team can really make per week",
+  unconfirmed:"Fields the business has not confirmed, e.g. [\"offer\",\"ideal\"]. The tool writes them as [needs client input] placeholders and lists them in the report.",
   start:"First Monday, YYYY-MM-DD",language:"Script language, e.g. Deutsch or English",
   country:"Country code for important days, e.g. DE or US (see 'countries'). National days only.",
   closedDays:"Weekdays the business is closed, e.g. [\"Wed\"]. Day posts never land on these.",
+  closedDates:"Specific closed dates, e.g. [\"2026-12-24..2026-12-26\", \"12-31\", \"01-01\"] (MM-DD repeats every year). Day posts on these become greetings with no offer, the offer moves to the open days around them, and a 'we're open again' post is added.",
   mode:"growth (default) | days (important-day posts only) | both"
 };
 
@@ -125,6 +130,11 @@ function summarizeChecks(checks){const c={error:0,warn:0,info:0};checks.forEach(
   const p=loadProfile(o);if(o.mode)p.mode=o.mode;if(o.country)p.country=o.country;const plan=core.buildPlan(p);
   if(cmd==="plan"){const W=o.month||o.weeks?pick(plan,o):null;const keep=W?new Set(W.map(w=>"W"+w.wn)):null;
     return out({...core.planToJSON(p,plan,W),checks:core.verifyPlan(p,plan).filter(c=>!keep||!/^W\d/.test(c.where||c.id||"")||keep.has(String(c.where).slice(0,3)))},o)}
+  if(cmd==="report"){if(!o.out)fail("report needs --out FILE.md");if(!o.scripts)fail("report needs --scripts FILE");
+    let sc;try{const raw=JSON.parse(fs.readFileSync(o.scripts,"utf8"));sc=core.parseScripts(Array.isArray(raw)?raw:raw.scripts)}catch(e){fail("Can't read scripts: "+e.message)}
+    const ids=new Set(sc.map(s=>s.id));const W=o.month||o.weeks?pick(plan,o):plan.weeks.filter(w=>w.posts.some(x=>ids.has(x.id)));
+    const checks=core.verifyScripts(p,plan,W.map(w=>+w.wn),sc);
+    fs.writeFileSync(o.out,core.reportMarkdown(p,plan,W,sc,checks));process.stdout.write(JSON.stringify({written:o.out,posts:W.reduce((n,w)=>n+w.posts.length,0),scripts:sc.length})+"\n");return}
   if(cmd==="csv"){if(!o.out)fail("csv needs --out FILE");let sc=null;if(o.scripts){{const raw=JSON.parse(fs.readFileSync(o.scripts,"utf8"));sc=core.parseScripts(Array.isArray(raw)?raw:raw.scripts)}}
     const W=o.month||o.weeks?pick(plan,o):null;
     fs.writeFileSync(o.out,toCsv(p,plan,sc,W));process.stdout.write(JSON.stringify({written:o.out,rows:W?W.reduce((n,w)=>n+w.posts.length,0):plan.total})+"\n");return}
