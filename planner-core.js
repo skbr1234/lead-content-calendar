@@ -87,7 +87,7 @@ const TYPE_DEFAULTS={
   other:{}
 };
 const PRESET_TYPE={food:"food",it:"it",interior:"design",clinic:"clinic",trades:"trades"};
-const FIELDS=["type","name","what","audience","scope","location","ticket","currency","freq","cycle","ideal","offer","lead","dest","prefix","keyword","questions","facts","events","capacity","start","language","country","closedDays","closedDates","mode","unconfirmed","postTime","utmTag"];
+const FIELDS=["type","name","what","audience","scope","location","ticket","currency","freq","cycle","ideal","offer","lead","dest","prefix","keyword","questions","facts","events","capacity","start","language","country","closedDays","closedDates","mode","unconfirmed","postTime","utmTag","cta"];
 
 function nextMonday(){const d=new Date();d.setHours(0,0,0,0);const add=(8-d.getDay())%7||7;d.setDate(d.getDate()+add);return iso(d)}
 function iso(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
@@ -366,7 +366,7 @@ function buildPlan(p){
       weekTopics.push(topic);
       const hook=L.hook[t](topic,p,shortIdeal);
       const ctaStyle=j%2?"keyword":"link";
-      const cta=L.cta[ctaStyle](null,(p.keyword||"INFO").toUpperCase(),offerText(p,L));
+      const cta=mainCta(p)+" ("+offerText(p,L)+")"+(ctaStyle==="keyword"?" · or comment “"+(p.keyword||"INFO").toUpperCase()+"”":"");
       const pid="W"+wn+"-"+(j+1);const date=gDate(j,types.length);
       const utm=trackLink(p,date,t,primary);
       return{id:pid,type:t,format,primary,also,topic,hook,cta,code:null,utm,date};
@@ -382,7 +382,7 @@ function buildPlan(p){
       const label=L.dayName(x);
       const topic=label+(x.also.length?" (+ "+x.also.join(", ")+")":"")+(x.idea?": "+x.idea:"");
       const hook=L.dayHook(label,x,p);
-      const cta=x.quiet?L.quietCta:x.greeting?L.greetCta:L.cta.link(null,(p.keyword||"INFO").toUpperCase(),offerText(p,L));
+      const cta=x.greeting?mainCta(p)+", soon (no 'today' or 'now', no offer)":mainCta(p)+" ("+offerText(p,L)+")";
       const utm=trackLink(p,iso(x.postDate),x.en||x.name,primary);
       posts.push({id:pid,type:"day",format,primary,also,topic,hook,cta,code:null,utm,date:iso(x.postDate),
         day:{id:x.id,name:x.name,en:x.en,label:label,date:iso(x.date),cat:x.cat,imp:x.imp,quiet:x.quiet,closed:x.closed,idea:x.idea,approx:x.approx,
@@ -456,6 +456,10 @@ const COUNTRY_LANG={DE:"German",AT:"German",CH:"German",US:"English",GB:"English
 function customerLanguage(p){const v=String(p.language||"").trim();if(v)return /^deutsch$/i.test(v)?"German":v;
   const c=String(p.country||"").toUpperCase();const d=countryData(c);return COUNTRY_LANG[c]||(d&&d.language==="Deutsch"?"German":d&&d.language)||"English"}
 function lang(p){return LANG.en}
+/* Every post has a call to action (K's rule). The main action comes from the profile, with a default per business type. */
+const CTA_DEFAULT={food:"Come to the shop and order",retail:"Visit the shop or order online",clinic:"Book an appointment",trades:"Call us for a visit",
+  design:"Book a consultation",coach:"Book an intro call",agency:"Book a call",it:"Book a call",other:"Get in touch"};
+function mainCta(p){return String(p.cta||"").trim()||CTA_DEFAULT[p.type]||CTA_DEFAULT.other}
 // K is learning German: when posts are not in English, every hook, script and caption also comes in English
 function bilingual(p){return !/^(en|english|englisch)/i.test(customerLanguage(p))&&p.translate!==false}
 // Fields the business has not confirmed. The tool never presents them as fact: they become "needs client input".
@@ -496,7 +500,7 @@ function briefsFor(p,weeks){
     type:x.type,type_job:TYPES[x.type].job,format:x.format,channel:CHANNELS[x.primary],topic:x.topic,cta:x.cta,post_on:x.date?WD_LONG[parseISO(x.date).getDay()]+" "+x.date:undefined,
     ...(x.day?{day:x.day.label||x.day.name,day_idea:x.day.idea||undefined,also_that_day:x.day.also.length?x.day.also:undefined,
       tone:x.day.quiet?"quiet":x.day.greeting?"greeting":"normal",
-      note:[x.day.greeting?"Festive greeting only: no offer, no discount, no call to order. Do not mention opening hours, or whether the business is open or closed.":"",
+      note:[x.day.greeting?"Festive greeting: no offer, no discount. Do not mention opening hours, or whether the business is open or closed. End with the call to action without 'today' or 'now'.":"",
         !x.day.closedOnDay&&x.day.closed==="most"?"Public holiday: do not mention opening hours or whether the business is open that day.":"",
         x.day.approx?"The exact date can shift by a day: don't print the date.":"",x.day.note].filter(Boolean).join(" ")||undefined}:{})})));
 }
@@ -521,13 +525,13 @@ function promptFor(p,weeks,shots){
 "- The first line is the hook: under 12 words, about the customer's situation, not about the business. Vary the hooks: at most 2 hooks in this batch may be questions. Use a scene, a bold statement or a surprising detail instead.",
 "- Build each post around its topic and event. Use only the facts this post needs, at most two. Do not repeat opening hours, prices, phone number or address in every post.",
 "- One idea per post. Speak to the ideal customer as 'you' (informal 'du' in German).",
-"- Use the call to action from 'cta' once at the end of the script and once in the caption, phrased naturally in the post language, not copied word for word. Keep a comment keyword exactly as written. Do not invent discount codes: tracking is done by a link added automatically.",
+"- EVERY post ends with a call to action, no exceptions. Use the action from 'cta' once at the end of the script and once at the end of the caption, phrased naturally in the post language, not copied word for word. Keep a comment keyword exactly as written. Do not invent discount codes: tracking is done by a link added automatically.",
 "- Never say whether the business is open or closed on any day, and never mention closing days, holiday hours or 'we're back'. Normal opening hours from CONFIRMED FACTS may be stated for the weekday the post talks about.",
 "- Send people only to 'Link in Bio' (the business's own site) or to call. Never tell them to order through a delivery platform or marketplace: their orders can't be tracked.",
 "- Write correct, natural grammar in the post language.",
 "- Posts of type 'day' are tied to an important day. Build the post around that day and the business: one clear reason to buy, book or visit because of the day. Mention the day in the hook. Respect the 'note' field.",
 "- The post goes live on 'post_on', the day itself. Write from that moment and never describe it as a different weekday.",
-"- If tone is 'greeting': a warm festive greeting from the business only. No offer, no discount, no call to order, no opening hours.",
+"- If tone is 'greeting': a warm festive greeting from the business. No offer, no discount, no opening hours. It still ends with the call to action, worded without 'today' or 'now' (for example 'Come by soon').",
 "- For religious days of a community (Ramadan, Eid, Hanukkah, Lunar New Year): a respectful greeting first; only make an offer if it fits naturally. Don't make claims about the business's link to that community unless CONFIRMED FACTS say so.",
 "- Only state facts from CONFIRMED FACTS. Never invent prices, numbers, times, delivery areas, ingredients, certifications (such as halal or vegan), awards, client names or reviews. Where any other fact, review or photo is needed, write a placeholder in [square brackets] for the business to fill in.",
 "- No links in the script or caption except the words 'Link in Bio'. Never use short links.",
@@ -544,7 +548,7 @@ sl.map(x=>x.id+" ("+x.kind+", "+x.location+(x.seasonal?", seasonal":"")+"): "+x.
 "POSTS TO WRITE",
 JSON.stringify(briefs,null,1),
 "",
-'Return only a JSON array with one object per post, in the same order: {"id": string, "hook": string, "script": string, "caption": string'+(bilingual(p)?', "hook_en": string, "script_en": string, "caption_en": string':'')+'}. No text before or after the JSON.'
+'Return only a JSON array with one object per post, in the same order: {"id": string, "hook": string, "script": string, "caption": string, "cta": string (the exact call-to-action line used at the end of the caption, in the customers\' language)'+(bilingual(p)?', "hook_en": string, "script_en": string, "caption_en": string, "cta_en": string':'')+'}. No text before or after the JSON.'
   ].join("\n");
 }
 
@@ -600,7 +604,7 @@ function parseScripts(text){
   const arr=JSON.parse(t.slice(a,b+1));
   if(!Array.isArray(arr))throw new Error("Answer is not a JSON array");
   return arr.map(o=>{const r={id:String(o.id||""),hook:String(o.hook||""),script:String(o.script||""),caption:String(o.caption||"")};
-    ["hook_en","script_en","caption_en"].forEach(k=>{if(o[k]!=null)r[k]=String(o[k])});return r});
+    ["cta","hook_en","script_en","caption_en","cta_en"].forEach(k=>{if(o[k]!=null)r[k]=String(o[k])});return r});
 }
 const DE_WORDS=/(^|[^\p{L}])(und|der|die|das|du|dich|dein|deine|mit|für|nicht|ist|bei|wir|uns|zu|auf|noch|jetzt|heute)(?=[^\p{L}]|$)/giu;
 const EN_WORDS=/(^|[^\p{L}])(and|the|you|your|with|for|not|is|we|us|to|on|now|today|this|that)(?=[^\p{L}]|$)/giu;
@@ -626,7 +630,10 @@ function verifyScripts(p,plan,weekNums,scripts,shots){
     const spokenAll=all.replace(/\[[^\]]*\]/g," ");
     if(/(geschlossen|closed|ruhetag|wieder (für (dich|euch) )?da|wieder geöffnet|we'?re back|reopen|haben (heute )?zu\b)/i.test(spokenAll))add(x.id,"error","closure","Mentions being closed or reopening. Posts must never say whether the business is open or closed.");
     if(/\b[A-Z]{2,}-W\d{2}\b/.test(all))add(x.id,"error","code","Contains a discount code. Tracking is done by the link only.");
-    if(x.day&&x.day.greeting){if(/(rabatt|discount|gratis|kostenlos|free|%|deal|sale|bestell|order|link in bio)/i.test(spokenAll))add(x.id,"warn","greeting","Greeting post, but it sells or asks people to order")}
+    if(!String(s.cta||"").trim())add(x.id,"error","cta","No call to action. Every post needs one.");
+    else if(!String(s.caption).includes(String(s.cta).trim().slice(0,25)))add(x.id,"warn","cta","The call to action is not in the caption");
+    if(x.day&&x.day.greeting){if(/(rabatt|discount|gratis|kostenlos|free|%|deal|sale)/i.test(spokenAll))add(x.id,"warn","greeting","Greeting post, but it makes an offer");
+      if(/\b(heute|jetzt|today|now|tonight|heute abend)\b/i.test(String(s.cta||"")))add(x.id,"error","greeting","Call to action on a closed day says 'today' or 'now'")}
     else if(x.day&&x.day.quiet){if(/(rabatt|discount|gratis|free|%|angebot|deal|sale)/i.test(all.replace(/\[[^\]]*\]/g," ")))add(x.id,"warn","quiet-day","Sales language on a quiet day ("+x.day.name+")")}
     else if(x.day&&!new RegExp(escRe(x.day.name.split(/[ /(]/)[0])+"|"+escRe((x.day.en||"").split(/[ /(]/)[0]),"i").test(all))add(x.id,"warn","day-missing","The post doesn't mention "+x.day.name);
     if(needs&&!(x.day&&(x.day.quiet||x.day.greeting))&&!all.includes(needs))add(x.id,"error","cta","Comment keyword '"+needs+"' is missing");
@@ -735,8 +742,9 @@ function reportMarkdown(p,plan,weeks,scripts,checks,shots){
     L.push("## "+x.id+" · "+wd(x.date)+" · "+(x.day?(x.day.label||x.day.name):TYPES[x.type].label)+" · "+x.format+" · "+CHANNELS[x.primary]);L.push("");
     if(!s){L.push("_No script written yet._");return}
     L.push("### "+customerLanguage(p)+": customer-facing, to post");L.push("");L.push("**Hook:** "+s.hook);L.push("");L.push(s.script.replace(/\n/g,"  \n"));L.push("");
-    L.push("**Caption to copy:**");L.push("");L.push("```");L.push(s.caption.trim()+(x.utm&&!(x.day&&(x.day.greeting||x.day.quiet))?"\n\n"+x.utm:""));L.push("```");
-    if(bi){L.push("");L.push("### English translation: staff only, do not post");L.push("");L.push("**Hook:** "+(s.hook_en||"(missing)"));L.push("");L.push(String(s.script_en||"(missing)").replace(/\n/g,"  \n"));L.push("");L.push("**Caption:** "+String(s.caption_en||"(missing)").replace(/\n+/g," "))}
+    L.push("**Call to action:** "+(s.cta||"(missing)"));L.push("");
+    L.push("**Caption to copy:**");L.push("");L.push("```");L.push(s.caption.trim()+(x.utm?"\n\n"+x.utm:""));L.push("```");
+    if(bi){L.push("");L.push("### English translation: staff only, do not post");L.push("");L.push("**Hook:** "+(s.hook_en||"(missing)"));L.push("");L.push(String(s.script_en||"(missing)").replace(/\n/g,"  \n"));L.push("");L.push("**Caption:** "+String(s.caption_en||"(missing)").replace(/\n+/g," "));if(s.cta_en){L.push("");L.push("**Call to action:** "+s.cta_en)}}
   });
   return L.join("\n")+"\n";
 }
@@ -765,6 +773,6 @@ function planToJSON(p,plan,only){
 }
 return {MONTHS,TYPES,TKEYS,CHANNELS,PRESETS,TYPE_DEFAULTS,PRESET_TYPE,FIELDS,CH_ROLE,
   nextMonday,iso,parseISO,fmtDay,clamp,consideration,archetype,channelWeight,buildPlan,flags,
-  promptFor,briefsFor,parseScripts,verifyScripts,verifyPlan,planToJSON,lang,bilingual,customerLanguage,selectWeeks,reportMarkdown,postTime,shotPromptFor,parseShots,verifyShots,trackLink,isoWeek,needsInput,closedDateSet,isClosed,
+  promptFor,briefsFor,parseScripts,verifyScripts,verifyPlan,planToJSON,lang,bilingual,customerLanguage,mainCta,selectWeeks,reportMarkdown,postTime,shotPromptFor,parseShots,verifyShots,trackLink,isoWeek,needsInput,closedDateSet,isClosed,
   registerCountry,countryData,countries,easterSunday,resolveDay,daysForYear,planDays,closedDays,WEEKDAYS};
 });

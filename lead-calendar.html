@@ -243,6 +243,7 @@ details.en .script{margin-top:4px;border-style:dashed}
           <fieldset>
             <legend>Tracking</legend>
             <label>What counts as a lead<input id="lead"></label>
+            <label>Call to action <small>Ends every post. Leave empty for the default: visit and order for food places, book a call for consultants.</small><input id="cta" placeholder="Default for your business type"></label>
             <div class="row2">
               <label>Code prefix <input id="prefix" maxlength="6"></label>
               <label>Comment keyword <input id="keyword" maxlength="12"></label>
@@ -510,7 +511,7 @@ function renderPost(x){
     if(sc.script_en){const en=el("details","en");en.open=true;en.append(el("summary",null,"English translation"));
       const eb=el("div","script");eb.append(el("b",null,sc.hook_en||""));eb.append(document.createTextNode(sc.script_en||""));
       if(sc.caption_en)eb.append(el("div","hint","\nCaption: "+sc.caption_en));en.append(eb);d.append(en)}
-    const cb=el("button",null,"Copy script");cb.type="button";cb.style.alignSelf="flex-start";cb.onclick=()=>copy((sc.hook||"")+"\n\n"+(sc.script||"")+"\n\nCaption:\n"+(sc.caption||"")+(x.utm&&!(x.day&&(x.day.greeting||x.day.quiet))?"\n\n"+x.utm:""),cb);d.append(cb);
+    const cb=el("button",null,"Copy script");cb.type="button";cb.style.alignSelf="flex-start";cb.onclick=()=>copy((sc.hook||"")+"\n\n"+(sc.script||"")+"\n\nCaption:\n"+(sc.caption||"")+(x.utm?"\n\n"+x.utm:""),cb);d.append(cb);
   }else d.append(el("div","phook","Hook idea: "+x.hook));
   const c=el("div","pcta");c.append(el("b",null,"Call to action: "),document.createTextNode(x.cta));
   if(x.utm){c.append(el("br"));const u=el("span","code",x.utm);c.append(u)}
@@ -562,7 +563,7 @@ function csv(){
   const bi=bilingual(P);
   const rows=[["Week","Start","Publish on","Important day","Month theme","Season","Type","Format","Main channel","Also post to","Topic","Hook","Script","Caption",...(bi?["Hook (English)","Script (English)","Caption (English)"]:[]),"Call to action","Tracked link","Caption to copy"]];
   PLAN.months.forEach(m=>m.weeks.forEach(w=>w.posts.forEach(x=>{const s=SCRIPTS[x.id]&&SCRIPTS[x.id].sig===sigOf(x)?SCRIPTS[x.id]:null;
-    rows.push([w.wn,iso(w.start),x.date||"",x.day?(x.day.label||x.day.name):"",m.theme,w.season,TYPES[x.type].label,x.format,CHANNELS[x.primary],x.also.map(c=>CHANNELS[c]).join("; "),x.topic,s?s.hook:x.hook,s?s.script:"",s?s.caption:"",...(bi?[s?s.hook_en||"":"",s?s.script_en||"":"",s?s.caption_en||"":""]:[]),x.cta,x.utm,s?s.caption.trim()+(x.utm&&!(x.day&&(x.day.greeting||x.day.quiet))?"\n\n"+x.utm:""):""])})));
+    rows.push([w.wn,iso(w.start),x.date||"",x.day?(x.day.label||x.day.name):"",m.theme,w.season,TYPES[x.type].label,x.format,CHANNELS[x.primary],x.also.map(c=>CHANNELS[c]).join("; "),x.topic,s?s.hook:x.hook,s?s.script:"",s?s.caption:"",...(bi?[s?s.hook_en||"":"",s?s.script_en||"":"",s?s.caption_en||"":""]:[]),x.cta,x.utm,s?s.caption.trim()+(x.utm?"\n\n"+x.utm:""):""])})));
   return rows.map(r=>r.map(v=>{v=String(v??"");return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(",")).join("\n");
 }
 $("exportBtn").onclick=async()=>{

@@ -63,6 +63,7 @@ const SCHEMA={
   country:"Country code for important days, e.g. DE or US (see 'countries'). National days only.",
   closedDays:"Weekdays the business is closed, e.g. [\"Wed\"]. Day posts never land on these.",
   closedDates:"Specific closed dates, e.g. [\"2026-12-24..2026-12-26\", \"12-31\", \"01-01\"] (MM-DD repeats every year). Used for scheduling only: festival posts on these dates become plain greetings with no offer. Posts never mention closures.",
+  cta:"Main call to action for every post, e.g. \"Come to the shop and order\". Default depends on the type (food: visit and order; consultants: book a call).",
   postTime:"Scheduled publish time, e.g. \"16:00\" (default 16:00 for food, 09:00 otherwise). Goes into utm_content with the date.",
   utmTag:"Optional custom tag added to every tracking link as utm_id, e.g. \"winter-shoot\".",
   mode:"growth (default) | days (important-day posts only) | both"
@@ -113,7 +114,7 @@ function toCsv(p,plan,scripts,only){
   const rows=[["Week","Publish on","Important day","Month theme","Season","Post type","Format","Main channel","Also post to","Topic","Hook","Script","Caption",...(bi?["Hook (English)","Script (English)","Caption (English)"]:[]),"Call to action","Tracked link","Caption to copy"]];
   const keep=only?new Set(only.map(w=>w.wn)):null;
   plan.months.forEach(m=>m.weeks.forEach(w=>{if(keep&&!keep.has(w.wn))return;w.posts.forEach(x=>{const s=by[x.id];
-    rows.push([w.wn,x.date||"",x.day?(x.day.label||x.day.name):"",m.theme,w.season,core.TYPES[x.type].label,x.format,core.CHANNELS[x.primary],x.also.map(c=>core.CHANNELS[c]).join("; "),x.topic,s?s.hook:x.hook,s?s.script:"",s?s.caption:"",...(bi?[s?s.hook_en||"":"",s?s.script_en||"":"",s?s.caption_en||"":""]:[]),x.cta,x.utm,s?s.caption.trim()+(x.utm&&!(x.day&&(x.day.greeting||x.day.quiet))?"\n\n"+x.utm:""):""])})}));
+    rows.push([w.wn,x.date||"",x.day?(x.day.label||x.day.name):"",m.theme,w.season,core.TYPES[x.type].label,x.format,core.CHANNELS[x.primary],x.also.map(c=>core.CHANNELS[c]).join("; "),x.topic,s?s.hook:x.hook,s?s.script:"",s?s.caption:"",...(bi?[s?s.hook_en||"":"",s?s.script_en||"":"",s?s.caption_en||"":""]:[]),x.cta,x.utm,s?s.caption.trim()+(x.utm?"\n\n"+x.utm:""):""])})}));
   return "﻿"+rows.map(r=>r.map(v=>{v=String(v??"");return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(",")).join("\n");
 }
 function summarizeChecks(checks){const c={error:0,warn:0,info:0};checks.forEach(x=>c[x.severity]++);return c}
