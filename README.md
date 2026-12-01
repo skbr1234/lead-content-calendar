@@ -55,7 +55,7 @@ The shot list is grouped by location, marks seasonal and reusable shots and list
 ## Unknowns and English
 
 - `unconfirmed`: list the profile fields the business hasn't confirmed (e.g. `["offer", "ideal"]`). The tool never states them as fact: the offer becomes `[offer: needs client input]`, and the report lists every open item under "Needs client input".
-- If posts are not in English, every hook, script and caption also comes in English (`hook_en`, `script_en`, `caption_en`).
+- Language: only customer-facing text (caption, voiceover, on-screen and slide text) is in the customers' language, which defaults to the country's language (Germany: German, UAE: Arabic). Set `language` to override. Everything for staff (labels, shot notes, shot list, report) is in English, and each customer-facing text gets an English translation for staff only (`hook_en`, `script_en`, `caption_en`).
 - `report --profile FILE --scripts FILE --month 2026-12 --out report.md` makes the readable document from the plan, scripts and checks. Nothing in it is written by hand.
 - Ranges: `--weeks 3`, `--month 2026-12`, or nothing for the whole year.
 

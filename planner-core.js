@@ -426,7 +426,7 @@ const LANG={
     proofSlow:[p=>"A client result: the problem, what we did, the outcome",p=>"Before and after",p=>"A real review and the story behind it",p=>"What a client said after working with us"],
     hook:{problem:(t,p,i)=>"If you're "+lowerFirst(i)+", this is for you: "+t,proof:(t)=>t,process:(t)=>"“"+t+"” Here's exactly how it works.",objection:(t)=>"“"+t+"” The honest answer.",offer:(t,p)=>(p.scope==="local"&&p.location?p.location+": ":"")+t},
     cta:{keyword:(c,k,o)=>"Comment “"+k+"” and we send you: "+o,link:(c,k,o)=>"Link in Bio: "+o},
-    dayName:x=>x.en&&x.en!==x.name?x.en+" / "+x.name:x.name,
+    dayName:x=>x.en&&x.en!==x.name?x.en+" ("+x.name+")":x.name,
     dayHook:(n,x,p)=>x.quiet?n+": a quiet day. A short, respectful note.":x.greeting?"Happy "+(x.en||x.name):n+" is today"+(p.scope==="local"&&p.location?" in "+p.location:""),
     quietCta:"Opening hours: Link in Bio",
     offerTodo:"[offer: needs client input]",
@@ -448,9 +448,16 @@ const LANG={
     backName:"Wieder geöffnet",backIdea:n=>"Back after "+n+": welcome everyone back, make the offer",
     theme:{peak:"Hochsaison: Angebot voll pushen",pre:"Vertrauen aufbauen vor der Hochsaison",lowFast:"Ruhiger Monat: Stammkunden zurückholen",lowSlow:"Ruhiger Monat: Anfragen fürs nächste Quartal sammeln",answering:"Wir beantworten: ",why:"Warum Kunden sich für uns entscheiden: "}}
 };
-function lang(p){return /^(de|deutsch|german)/i.test((p.language||"").trim())?LANG.de:LANG.en}
+/* K's language rule: only customer-facing text (caption, voiceover, on-screen and slide text) is in the customers'
+   language, which defaults to the country's language. Everything for staff (labels, directions, shot list, notes,
+   report) is in English. */
+const COUNTRY_LANG={DE:"German",AT:"German",CH:"German",US:"English",GB:"English",IE:"English",AU:"English",CA:"English",IN:"English",AE:"Arabic",SA:"Arabic",QA:"Arabic",KW:"Arabic",BH:"Arabic",OM:"Arabic",EG:"Arabic",
+  FR:"French",BE:"French",ES:"Spanish",MX:"Spanish",IT:"Italian",NL:"Dutch",PL:"Polish",TR:"Turkish",PT:"Portuguese",BR:"Portuguese",SE:"Swedish",DK:"Danish",NO:"Norwegian",FI:"Finnish",GR:"Greek",PK:"Urdu"};
+function customerLanguage(p){const v=String(p.language||"").trim();if(v)return /^deutsch$/i.test(v)?"German":v;
+  const c=String(p.country||"").toUpperCase();const d=countryData(c);return COUNTRY_LANG[c]||(d&&d.language==="Deutsch"?"German":d&&d.language)||"English"}
+function lang(p){return LANG.en}
 // K is learning German: when posts are not in English, every hook, script and caption also comes in English
-function bilingual(p){return !/^(en|english|englisch)/i.test((p.language||"English").trim())&&p.translate!==false}
+function bilingual(p){return !/^(en|english|englisch)/i.test(customerLanguage(p))&&p.translate!==false}
 // Fields the business has not confirmed. The tool never presents them as fact: they become "needs client input".
 const FIELD_LABEL={offer:"First-step offer",ideal:"Ideal customer",ticket:"Average order value",questions:"Customer questions",peaks:"Busy months",lows:"Quiet months",
   capacity:"Posts per week",events:"Own key dates",facts:"Facts",closedDates:"Closed dates",keyword:"Comment keyword",what:"What the business sells"};
@@ -509,7 +516,8 @@ function promptFor(p,weeks,shots){
 (p.facts||"").trim()||"(none given)",
 "",
 "RULES",
-"- Write in "+(p.language||"English")+". Plain, spoken words. No hype words, no emojis except at most one, at most 3 hashtags in the caption.",
+"- LANGUAGE: everything customers see or hear (hook, spoken voiceover lines, on-screen text, carousel slide text, caption, hashtags) is in "+customerLanguage(p)+". Everything for the staff who film and post (shot notes and directions in [brackets], labels like 'Voiceover:', 'On-screen text:', 'Slide 1:') is in English.",
+"- Plain, spoken words. No hype words, no emojis except at most one, at most 3 hashtags in the caption.",
 "- The first line is the hook: under 12 words, about the customer's situation, not about the business. Vary the hooks: at most 2 hooks in this batch may be questions. Use a scene, a bold statement or a surprising detail instead.",
 "- Build each post around its topic and event. Use only the facts this post needs, at most two. Do not repeat opening hours, prices, phone number or address in every post.",
 "- One idea per post. Speak to the ideal customer as 'you' (informal 'du' in German).",
@@ -532,7 +540,7 @@ function promptFor(p,weeks,shots){
 sl.map(x=>x.id+" ("+x.kind+", "+x.location+(x.seasonal?", seasonal":"")+"): "+x.what).join("\n"),
 "- Every [shot] or photo note must start with a shot id from this list, like [S03: close-up of the burger]. No other footage, props or locations. Several posts may reuse the same shot."]:[]),
 "",
-...(bilingual(p)?["- ENGLISH TRANSLATION: also give a faithful English translation of the hook, script and caption in hook_en, script_en and caption_en, for the business owner to read. Translate everything, including [shot] notes, on-screen text and [placeholders]. Keep shot ids, keywords, names, prices and 'Link in Bio' exactly as they are. The English is for checking only and is not posted.",""]:[]),
+...(bilingual(p)?["- ENGLISH TRANSLATION: also give a faithful English translation of the customer-facing text in hook_en, script_en (same structure, with the English directions copied as they are) and caption_en, for the staff to read. Keep shot ids, keywords, names, prices and 'Link in Bio' exactly as they are. The English is for checking only and is not posted.",""]:[]),
 "POSTS TO WRITE",
 JSON.stringify(briefs,null,1),
 "",
@@ -560,11 +568,11 @@ function shotPromptFor(p,weeks){
 "- No people's faces unless the shot says the person agreed ([needs client input: who]).",
 "- Never show delivery platforms or marketplace apps (Wolt, Lieferando, Uber Eats): orders there can't be tracked.",
 "- 12 to 25 shots in total.",
-"- Write 'what' in "+(p.language||"English")+(bilingual(p)?" and also 'what_en' in English":"")+".",
+"- Write everything in English: this list is for the staff who film. Only exact text that will appear on a sign or card in the shot is in "+customerLanguage(p)+".",
 "",
 "POSTS THIS MONTH",JSON.stringify(briefs,null,1),
 "",
-'Return only JSON: {"shots": [{"id": "S01", "location": string, "kind": "video"|"photo", "seconds": number or null, "what": string'+(bilingual(p)?', "what_en": string':'')+', "props": string, "seasonal": boolean, "reusable": boolean, "posts": [post ids]}], "kit": [things to bring]'+(bilingual(p)?', "kit_en": [same in English]':'')+'}. No text before or after the JSON.'
+'Return only JSON: {"shots": [{"id": "S01", "location": string, "kind": "video"|"photo", "seconds": number or null, "what": string, "props": string, "seasonal": boolean, "reusable": boolean, "posts": [post ids]}], "kit": [things to bring]}. No text before or after the JSON.'
   ].join("\n");
 }
 function parseShots(text){
@@ -606,7 +614,7 @@ function verifyScripts(p,plan,weekNums,scripts,shots){
   const facts=(p.facts||"")+" "+(unconfirmed(p).includes("offer")?"":(p.offer||""))+" "+(p.location||"")+" "+(p.name||"")+" "+dateBits.join(" ");
   const norm=n=>n.replace(",",".").replace(/\.0+$/,"");
   const factNums=new Set((facts.match(/\d+(?:[.,]\d+)?/g)||[]).map(norm));
-  const wantDe=lang(p)===LANG.de;
+  const wantDe=/^(german|deutsch)/i.test(customerLanguage(p));const wantEn=/^english/i.test(customerLanguage(p));
   const out=[];const hooks={};
   const add=(id,severity,check,detail)=>out.push({id,severity,check,detail});
   posts.forEach(x=>{
@@ -626,7 +634,7 @@ function verifyScripts(p,plan,weekNums,scripts,shots){
       const refs=(String(s.script).match(/\bS\d{2}\b/g)||[]);
       refs.filter(r=>!sids.has(r)).forEach(r=>add(x.id,"error","shots","Uses shot "+r+", which is not in the shot list"));
       if(!refs.length)add(x.id,"error","shots","Uses no shot from the monthly shot list");
-      else if(notes.some(n=>!/S\d{2}/.test(n)&&!/on-screen|einblendung|text/i.test(n)))add(x.id,"warn","shots","Has a shot note without a shot id from the list")}
+      else if(notes.some(n=>!/S\d{2}/.test(n)&&!/on-screen|einblendung|text|total|length|länge|dauer|needs client input/i.test(n)))add(x.id,"warn","shots","Has a shot note without a shot id from the list")}
     if(wc(s.hook)>12)add(x.id,"warn","hook-length","Hook has "+wc(s.hook)+" words (max 12)");
     if(hooks[s.hook])add(x.id,"warn","duplicate-hook","Same hook as "+hooks[s.hook]);hooks[s.hook]=x.id;
     const tags=(String(s.caption||"").match(/#[\p{L}\d_]+/gu)||[]).length;if(tags>3)add(x.id,"warn","hashtags",tags+" hashtags (max 3)");
@@ -641,9 +649,12 @@ function verifyScripts(p,plan,weekNums,scripts,shots){
       if(!s.script_en||!s.caption_en)add(x.id,"error","translation","English translation is missing");
       else{
         if((en.match(DE_WORDS)||[]).length>(en.match(EN_WORDS)||[]).length)add(x.id,"warn","translation","English translation still looks German")}}
-    const de=(all.match(DE_WORDS)||[]).length,en=(all.match(EN_WORDS)||[]).length;
-    if(wantDe&&en>de)add(x.id,"error","language","Looks like English, expected "+p.language);
-    if(!wantDe&&de>en)add(x.id,"error","language","Looks like German, expected "+(p.language||"English"));
+    const cust=[s.hook,String(s.script).replace(/\[[^\]]*\]/g," ").replace(/^\s*(voiceover|speaker|on-screen text|slide \d+)\s*(\([^)]*\))?\s*:/gim," "),s.caption].join("\n");
+    const de=(cust.match(DE_WORDS)||[]).length,en=(cust.match(EN_WORDS)||[]).length;
+    const dirs=(String(s.script).match(/\[[^\]]*\]/g)||[]).join(" ");
+    if(bilingual(p)&&(dirs.match(DE_WORDS)||[]).length>(dirs.match(EN_WORDS)||[]).length+2)add(x.id,"warn","language","Shot notes and directions should be in English for the staff");
+    if(wantDe&&en>de)add(x.id,"error","language","Customer text looks like English, expected German");
+    if(wantEn&&de>en)add(x.id,"error","language","Customer text looks like German, expected English");
     const w=wc(s.script);
     const spoken=wc(String(s.script).replace(/\[[^\]]*\]/g," ").replace(/^.*(on-screen|einblendung|text auf dem bildschirm).*$/gim," "));
     if(x.format==="Text post"&&(w<100||w>260))add(x.id,"warn","length","Text post has "+w+" words (aim 120 to 220)");
@@ -699,7 +710,7 @@ function reportMarkdown(p,plan,weeks,scripts,checks,shots){
   L.push("# "+(p.name||"Plan")+": "+fmtDay(first)+" "+first.getFullYear()+" to "+fmtDay(weeks[weeks.length-1].end)+" "+weeks[weeks.length-1].end.getFullYear());
   L.push("");
   L.push("Made by the Lead Content Calendar tool. Mode: "+({growth:"growth plan",days:"important days only",both:"growth plan plus important days"}[plan.mode])+". "+
-    (p.country?"Country: "+((countryData(p.country)||{}).en||p.country)+". ":"")+posts.length+" posts. Every post goes out on the date shown.");
+    (p.country?"Country: "+((countryData(p.country)||{}).en||p.country)+". ":"")+"Customer language: "+customerLanguage(p)+" (everything else in English). "+posts.length+" posts. Every post goes out on the date shown.");
   L.push("");
   L.push("| Post | Publish on | "+(plan.mode==="growth"?"Type":"Day")+" | Kind | Format |");L.push("|---|---|---|---|---|");
   posts.forEach(x=>L.push("| "+x.id+" | "+wd(x.date)+" "+postTime(p).replace(/(\d\d)(\d\d)/,"$1:$2")+" | "+(x.day?(x.day.label||x.day.name):TYPES[x.type].label)+" | "+(x.day?(x.day.quiet?"quiet":x.day.greeting?"greeting, no offer":"offer"):"lead post")+" | "+x.format+" |"));
@@ -707,9 +718,9 @@ function reportMarkdown(p,plan,weeks,scripts,checks,shots){
     L.push("");L.push("## Shot list: film everything in one visit before "+wd(iso(first))+" (in the month before)");L.push("");
     const locs=[];shots.shots.forEach(x=>{if(!locs.includes(x.location))locs.push(x.location)});
     locs.forEach(loc=>{L.push("### "+loc);L.push("");
-      shots.shots.filter(x=>x.location===loc).forEach(x=>L.push("- **"+x.id+"** "+(x.kind==="video"?"video"+(x.seconds?" "+x.seconds+" s":""):"photo")+(x.seasonal?" · seasonal":"")+(x.reusable?" · reusable":"")+": "+x.what+(bi&&x.what_en?"  \n  _"+x.what_en+"_":"")+(x.props?"  \n  Props: "+x.props:"")+"  \n  For: "+x.posts.join(", ")));
+      shots.shots.filter(x=>x.location===loc).forEach(x=>L.push("- **"+x.id+"** "+(x.kind==="video"?"video"+(x.seconds?" "+x.seconds+" s":""):"photo")+(x.seasonal?" · seasonal":"")+(x.reusable?" · reusable":"")+": "+x.what+""+(x.props?"  \n  Props: "+x.props:"")+"  \n  For: "+x.posts.join(", ")));
       L.push("")});
-    if(shots.kit&&shots.kit.length){L.push("**Bring:** "+shots.kit.join(", ")+(bi&&shots.kit_en?"  \n_"+shots.kit_en.join(", ")+"_":""));L.push("")}
+    if(shots.kit&&shots.kit.length){L.push("**Bring:** "+shots.kit.join(", "));L.push("")}
   }
   const ni=needsInput(p);const ph={};
   posts.forEach(x=>{const s=by[x.id];if(!s)return;(String(s.script+"\n"+s.caption).replace(/^\s*\[[^\]]*\]/gm,"").match(/\[[^\]]*\]/g)||[]).filter(b=>!/^\[S\d{2}/.test(b)).forEach(b=>(ph[b]=ph[b]||[]).push(x.id))});
@@ -723,9 +734,9 @@ function reportMarkdown(p,plan,weeks,scripts,checks,shots){
   posts.forEach(x=>{const s=by[x.id];L.push("");L.push("---");L.push("");
     L.push("## "+x.id+" · "+wd(x.date)+" · "+(x.day?(x.day.label||x.day.name):TYPES[x.type].label)+" · "+x.format+" · "+CHANNELS[x.primary]);L.push("");
     if(!s){L.push("_No script written yet._");return}
-    L.push("### "+(p.language||"Post")+" (to post)");L.push("");L.push("**Hook:** "+s.hook);L.push("");L.push(s.script.replace(/\n/g,"  \n"));L.push("");
+    L.push("### "+customerLanguage(p)+": customer-facing, to post");L.push("");L.push("**Hook:** "+s.hook);L.push("");L.push(s.script.replace(/\n/g,"  \n"));L.push("");
     L.push("**Caption to copy:**");L.push("");L.push("```");L.push(s.caption.trim()+(x.utm&&!(x.day&&(x.day.greeting||x.day.quiet))?"\n\n"+x.utm:""));L.push("```");
-    if(bi){L.push("");L.push("### English (to read)");L.push("");L.push("**Hook:** "+(s.hook_en||"(missing)"));L.push("");L.push(String(s.script_en||"(missing)").replace(/\n/g,"  \n"));L.push("");L.push("**Caption:** "+String(s.caption_en||"(missing)").replace(/\n+/g," "))}
+    if(bi){L.push("");L.push("### English translation: staff only, do not post");L.push("");L.push("**Hook:** "+(s.hook_en||"(missing)"));L.push("");L.push(String(s.script_en||"(missing)").replace(/\n/g,"  \n"));L.push("");L.push("**Caption:** "+String(s.caption_en||"(missing)").replace(/\n+/g," "))}
   });
   return L.join("\n")+"\n";
 }
@@ -754,6 +765,6 @@ function planToJSON(p,plan,only){
 }
 return {MONTHS,TYPES,TKEYS,CHANNELS,PRESETS,TYPE_DEFAULTS,PRESET_TYPE,FIELDS,CH_ROLE,
   nextMonday,iso,parseISO,fmtDay,clamp,consideration,archetype,channelWeight,buildPlan,flags,
-  promptFor,briefsFor,parseScripts,verifyScripts,verifyPlan,planToJSON,lang,bilingual,selectWeeks,reportMarkdown,postTime,shotPromptFor,parseShots,verifyShots,trackLink,isoWeek,needsInput,closedDateSet,isClosed,
+  promptFor,briefsFor,parseScripts,verifyScripts,verifyPlan,planToJSON,lang,bilingual,customerLanguage,selectWeeks,reportMarkdown,postTime,shotPromptFor,parseShots,verifyShots,trackLink,isoWeek,needsInput,closedDateSet,isClosed,
   registerCountry,countryData,countries,easterSunday,resolveDay,daysForYear,planDays,closedDays,WEEKDAYS};
 });
