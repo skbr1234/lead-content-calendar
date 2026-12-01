@@ -784,9 +784,11 @@ function clientMarkdown(p,plan,weeks,scripts,shots){
     L.push("We film everything for the month in one visit"+(first>new Date()?", before "+wd(when):", as early as possible")+". Shots marked reusable can be used again in later months.");L.push("");
     const locs=[];shots.shots.forEach(x=>{if(!locs.includes(x.location))locs.push(x.location)});
     locs.forEach(loc=>{L.push("### "+loc);L.push("");
-      shots.shots.filter(x=>x.location===loc).forEach(x=>L.push("- "+(x.kind==="video"?"Video":"Photo")+(x.reusable?" (reusable)":"")+": "+clean(x.what)+(x.props?" Props: "+x.props:"")+" *For "+x.posts.map(id=>dates[id]).filter(Boolean).join(", ")+".*"));
+      const shotTxt=t=>clean(String(t||"").replace(/\b(as|like) S\d{2}\b/g,"as the shot above").replace(/\buse S\d{2}\b/gi,"use the counter shot instead").replace(/\bS\d{2}\b/g,"the shot above").replace(/\bW\d{2}-\d\b/g,id=>dates[id]||"a post"));
+      shots.shots.filter(x=>x.location===loc).forEach(x=>L.push("- "+(x.kind==="video"?"Video":"Photo")+(x.reusable?" (reusable)":"")+": "+shotTxt(x.what)+(x.props?" Props: "+shotTxt(x.props):"")+" *For "+x.posts.map(id=>dates[id]).filter(Boolean).join(", ")+".*"));
       L.push("")});
-    if(shots.kit&&shots.kit.length){L.push("**To bring:** "+shots.kit.join(", "));L.push("")}
+    const kit=(shots.kit||[]).filter(k=>!/\bW\d{2}-\d|client input/i.test(k));
+    if(kit.length){L.push("**To bring:** "+kit.join(", "));L.push("")}
   }
   return L.join("\n")+"\n";
 }
