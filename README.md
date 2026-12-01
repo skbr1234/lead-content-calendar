@@ -35,6 +35,10 @@ Profile fields: `country` (e.g. `DE`), `closedDays` (e.g. `["Wed"]`), `closedDat
 
 Closed dates are for planning only: a festival post on a closed date becomes a plain festive greeting with no offer. Posts never say whether the business is open or closed. Every festival post goes out on the festival's own date.
 
+## Call to action
+
+Every post ends with a call to action, and every post gets its tracked link. Set `cta` in the profile, or leave it empty for the default by business type (food: come to the shop and order; consultants: book a call). On closed days it is worded without "today" or "now" and makes no offer. `verify` flags a post without one.
+
 ## Tracking
 
 Each post's link is the business's own URL with standard UTM fields only (GA4 reports them without setup):
