@@ -63,6 +63,7 @@ const SCHEMA={
   country:"Country code for important days, e.g. DE or US (see 'countries'). National days only.",
   closedDays:"Weekdays the business is closed, e.g. [\"Wed\"]. Day posts never land on these.",
   closedDates:"Specific closed dates, e.g. [\"2026-12-24..2026-12-26\", \"12-31\", \"01-01\"] (MM-DD repeats every year). Used for scheduling only: festival posts on these dates become plain greetings with no offer. Posts never mention closures.",
+  carouselShare:"Share of carousels among videos and carousels, 0 to 1. Default 0.33 (1 carousel for every 2 videos). 0 = no carousels.",
   cta:"Main call to action for every post, e.g. \"Come to the shop and order\". Default depends on the type (food: visit and order; consultants: book a call).",
   postTime:"Scheduled publish time, e.g. \"16:00\" (default 16:00 for food, 09:00 otherwise). Goes into utm_content with the date.",
   utmTag:"Optional custom tag added to every tracking link as utm_id, e.g. \"winter-shoot\".",

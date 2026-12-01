@@ -35,6 +35,10 @@ Profile fields: `country` (e.g. `DE`), `closedDays` (e.g. `["Wed"]`), `closedDat
 
 Closed dates are for planning only: a festival post on a closed date becomes a plain festive greeting with no offer. Posts never say whether the business is open or closed. Every festival post goes out on the festival's own date.
 
+## Carousels
+
+Carousels are mixed in with videos: by default 1 carousel for every 2 videos (`carouselShare`, 0 to 1). They go to proof (reviews), objections and FAQs, and offer or menu breakdowns; videos keep the hooks, sizzle and behind the scenes. Each carousel has 5 to 7 slides, each with a photo from the monthly shot list, and the last slide is the call to action.
+
 ## Call to action
 
 Every post ends with a call to action, and every post gets its tracked link. Set `cta` in the profile, or leave it empty for the default by business type (food: come to the shop and order; consultants: book a call). On closed days it is worded without "today" or "now" and makes no offer. `verify` flags a post without one.

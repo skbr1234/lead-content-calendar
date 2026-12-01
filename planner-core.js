@@ -87,7 +87,7 @@ const TYPE_DEFAULTS={
   other:{}
 };
 const PRESET_TYPE={food:"food",it:"it",interior:"design",clinic:"clinic",trades:"trades"};
-const FIELDS=["type","name","what","audience","scope","location","ticket","currency","freq","cycle","ideal","offer","lead","dest","prefix","keyword","questions","facts","events","capacity","start","language","country","closedDays","closedDates","mode","unconfirmed","postTime","utmTag","cta"];
+const FIELDS=["type","name","what","audience","scope","location","ticket","currency","freq","cycle","ideal","offer","lead","dest","prefix","keyword","questions","facts","events","capacity","start","language","country","closedDays","closedDates","mode","unconfirmed","postTime","utmTag","cta","carouselShare"];
 
 function nextMonday(){const d=new Date();d.setHours(0,0,0,0);const add=(8-d.getDay())%7||7;d.setDate(d.getDate()+add);return iso(d)}
 function iso(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
@@ -285,6 +285,7 @@ function buildPlan(p){
   const start=parseISO(p.start)||parseISO(nextMonday());
   const lead=LEAD_WEEKS[p.cycle]||4;
   const sel=(p.channels||[]).filter(ch=>CHANNELS[ch]);
+  const canCarousel=FORMAT_CH["Carousel"].some(ch=>sel.includes(ch));
   const chOrder=sel.slice().sort((a,b)=>channelWeight(b,p,c)-channelWeight(a,p,c));
   const mode=["days","both"].includes(p.mode)?p.mode:"growth";
   const planEnd=new Date(start);planEnd.setDate(planEnd.getDate()+52*7-1);
@@ -294,6 +295,7 @@ function buildPlan(p){
   const qs=(p.questions||"").split("\n").map(s=>s.trim()).filter(Boolean);
   const buckets={problem:[],process:[],objection:[]};qs.forEach(q=>buckets[classify(q)].push(q));
   const used={problem:0,process:0,objection:0,proof:0,offer:0}, fmtUse={};
+  const share=carouselShare(p),fmix={cand:0,car:0},CAR_RANK=["proof","objection","offer","process","problem"];
   const credit={};TKEYS.forEach(k=>credit[k]=0);
   const weeks=[];const monthCount={};
   const L=lang(p);
@@ -346,10 +348,17 @@ function buildPlan(p){
     const openDays=[...Array(7)].map((_,k)=>{const x=new Date(d);x.setDate(x.getDate()+k);return x}).filter(x=>!isClosed(p,x,cdsAll));
     const gDate=(j,nn)=>{const pool=openDays.length?openDays:[d];return iso(pool[Math.min(pool.length-1,Math.floor(j*pool.length/Math.max(1,nn)))])};
     const weekTopics=[];
+    /* Format mix (K, 2026-12-01): carousels mixed in with videos, by default 1 carousel for every 2 videos (carouselShare 1/3).
+       Carousels go to the types that suit slides best: proof (reviews), objections and FAQs, offer or menu breakdown, how-it's-made steps.
+       Videos keep the hooks, sizzle and behind the scenes. Carousel photos come from the same monthly shot list. */
+    const fmts=types.map(t=>{const prefs=FMT_PREF[b2b?"b2b":"b2c"][t].filter(f=>FORMAT_CH[f].some(ch=>sel.includes(ch)));
+      let format=prefs[0]||"Photo post";if(prefs.length>1){fmtUse[t]=(fmtUse[t]||0)+1;format=prefs[fmtUse[t]%3===0?1:0]}return format});
+    if(canCarousel){const cand=fmts.map((f,j)=>j).filter(j=>fmts[j]==="Short video"||fmts[j]==="Carousel");
+      fmix.cand+=cand.length;let need=Math.max(0,Math.round(fmix.cand*share)-fmix.car);
+      cand.forEach(j=>fmts[j]="Short video");
+      cand.slice().sort((a,b)=>CAR_RANK.indexOf(types[a])-CAR_RANK.indexOf(types[b])||a-b).forEach(j=>{if(need>0&&types[j]!=="problem"){fmts[j]="Carousel";need--;fmix.car++}})}
     const posts=types.map((t,j)=>{
-      const prefs=FMT_PREF[b2b?"b2b":"b2c"][t].filter(f=>FORMAT_CH[f].some(ch=>sel.includes(ch)));
-      let format=prefs[0]||"Photo post";
-      if(prefs.length>1){fmtUse[t]=(fmtUse[t]||0)+1;format=prefs[fmtUse[t]%3===0?1:0]}
+      const format=fmts[j];
       const supported=chOrder.filter(ch=>FORMAT_CH[format].includes(ch));
       const primary=supported[0]||chOrder[0]||"instagram";
       const also=supported.slice(1,4);
@@ -460,6 +469,7 @@ function lang(p){return LANG.en}
 /* Every post has a call to action (K's rule). The main action comes from the profile, with a default per business type. */
 const CTA_DEFAULT={food:"Come to the shop and order",retail:"Visit the shop or order online",clinic:"Book an appointment",trades:"Call us for a visit",
   design:"Book a consultation",coach:"Book an intro call",agency:"Book a call",it:"Book a call",other:"Get in touch"};
+function carouselShare(p){const v=p.carouselShare;if(v==null||v==="")return 1/3;let n=+v;if(n>1)n=n/100;return isFinite(n)?Math.min(1,Math.max(0,n)):1/3}
 function mainCta(p){return String(p.cta||"").trim()||CTA_DEFAULT[p.type]||CTA_DEFAULT.other}
 // K is learning German: when posts are not in English, every hook, script and caption also comes in English
 function bilingual(p){return !/^(en|english|englisch)/i.test(customerLanguage(p))&&p.translate!==false}
@@ -539,7 +549,7 @@ function promptFor(p,weeks,shots){
 "- Only state facts from CONFIRMED FACTS. Never invent prices, numbers, times, delivery areas, ingredients, certifications (such as halal or vegan), awards, client names or reviews. Where any other fact, review or photo is needed, write a placeholder in [square brackets] for the business to fill in.",
 "- No links in the script or caption except the words 'Link in Bio'. Never use short links.",
 "- Short video: 20 to 45 seconds. Write spoken lines, each with a [shot] note in brackets. Add on-screen text for the first 2 seconds.",
-"- Carousel: 5 to 8 slides, written as 'Slide 1: ...'.",
+"- Carousel: 5 to 7 slides, written as 'Slide 1: [Sxx: photo] text'. Slide 1 is the hook. Each slide has a photo from the shot list and at most 15 words. The last slide is the call to action. Good carousels: a menu or offer breakdown, answers to objections or FAQs, real reviews (as placeholders), how it's made step by step.",
 "- Text post: 120 to 220 words, short paragraphs.",
 "- Photo post or Story: what to photograph in [brackets], then 40 to 90 words of text.",
 ...(sl?["",
@@ -574,6 +584,7 @@ function shotPromptFor(p,weeks){
 "- Videos: give a length in seconds (3 to 10). Photos: give the framing.",
 "- No people's faces unless the shot says the person agreed ([needs client input: who]).",
 "- Never show delivery platforms or marketplace apps (Wolt, Lieferando, Uber Eats): orders there can't be tracked.",
+"- Carousel posts need sharp still PHOTOS (kind 'photo'), 5 to 7 per carousel, not frames from video. Plan photo shots for them; one setup can give several slides (for example each build step, or each burger with its price card). Take the photos in the same visit.",
 "- 12 to 25 shots in total.",
 "- Write everything in English: this list is for the staff who film. Only exact text that will appear on a sign or card in the shot is in "+customerLanguage(p)+".",
 "",
@@ -668,7 +679,8 @@ function verifyScripts(p,plan,weekNums,scripts,shots){
     const w=wc(s.script);
     const spoken=wc(String(s.script).replace(/\[[^\]]*\]/g," ").replace(/^.*(on-screen|einblendung|text auf dem bildschirm).*$/gim," "));
     if(x.format==="Text post"&&(w<100||w>260))add(x.id,"warn","length","Text post has "+w+" words (aim 120 to 220)");
-    if(x.format==="Carousel"&&!/(slide|folie)\s*\d/i.test(s.script))add(x.id,"warn","format","Carousel without numbered slides");
+    if(x.format==="Carousel"){const n=(String(s.script).match(/(?:^|\n)\s*\**\s*(?:slide|folie)\s*\d+/gi)||[]).length;
+      if(!n)add(x.id,"warn","format","Carousel without numbered slides");else if(n<5||n>7)add(x.id,"warn","format","Carousel has "+n+" slides (5 to 7 wanted)")}
     if(x.format==="Short video"&&!/\[[^\]]+\]/.test(s.script))add(x.id,"warn","format","Video script has no [shot] notes");
     if(x.format==="Short video"&&(spoken<35||spoken>120))add(x.id,"warn","length","Video has "+spoken+" spoken words. 20 to 45 seconds is about 50 to 110 words.");
     const ph=(all.match(/\[[^\]]*\]/g)||[]).filter(b=>!/shot|szene|bild|foto|photo|clip|kamera|camera|slide|folie|on-screen|einblendung|text|close|nahaufnahme|schnitt/i.test(b));
@@ -777,6 +789,6 @@ function planToJSON(p,plan,only){
 }
 return {MONTHS,TYPES,TKEYS,CHANNELS,PRESETS,TYPE_DEFAULTS,PRESET_TYPE,FIELDS,CH_ROLE,
   nextMonday,iso,parseISO,fmtDay,clamp,consideration,archetype,channelWeight,buildPlan,flags,
-  promptFor,briefsFor,parseScripts,verifyScripts,verifyPlan,planToJSON,lang,bilingual,customerLanguage,mainCta,selectWeeks,reportMarkdown,postTime,shotPromptFor,parseShots,verifyShots,trackLink,isoWeek,needsInput,closedDateSet,isClosed,
+  promptFor,briefsFor,parseScripts,verifyScripts,verifyPlan,planToJSON,lang,bilingual,customerLanguage,mainCta,carouselShare,selectWeeks,reportMarkdown,postTime,shotPromptFor,parseShots,verifyShots,trackLink,isoWeek,needsInput,closedDateSet,isClosed,
   registerCountry,countryData,countries,easterSunday,resolveDay,daysForYear,planDays,closedDays,WEEKDAYS};
 });
