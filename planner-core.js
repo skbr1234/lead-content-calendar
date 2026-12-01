@@ -76,12 +76,12 @@ const PRESETS={
     channels:["gbp","facebook","instagram"],capacity:3,language:"English"}
 };
 const TYPE_DEFAULTS={
-  food:{what:"Food and drinks",audience:"b2c",scope:"local",ticket:25,freq:"weekly",cycle:"same",channels:["instagram","tiktok","gbp","whatsapp"],peaks:[11,5,6],lows:[0,1],capacity:6,lead:"First order with the code",keyword:"MENU"},
-  retail:{what:"Products",audience:"b2c",scope:"regional",ticket:60,freq:"monthly",cycle:"days",channels:["instagram","tiktok","facebook","gbp"],peaks:[10,11],lows:[0,1],capacity:5,lead:"First purchase with the code",keyword:"SHOP"},
-  clinic:{what:"Treatments and sessions",audience:"b2c",scope:"local",ticket:90,freq:"monthly",cycle:"days",channels:["instagram","gbp","facebook"],peaks:[0,3,8],lows:[7,11],capacity:4,lead:"Booked first appointment",keyword:"BOOK"},
+  food:{what:"Food and drinks",audience:"b2c",scope:"local",ticket:25,freq:"weekly",cycle:"same",channels:["instagram","tiktok","gbp","whatsapp"],peaks:[11,5,6],lows:[0,1],capacity:3,lead:"First order with the code",keyword:"MENU"},
+  retail:{what:"Products",audience:"b2c",scope:"regional",ticket:60,freq:"monthly",cycle:"days",channels:["instagram","tiktok","facebook","gbp"],peaks:[10,11],lows:[0,1],capacity:3,lead:"First purchase with the code",keyword:"SHOP"},
+  clinic:{what:"Treatments and sessions",audience:"b2c",scope:"local",ticket:90,freq:"monthly",cycle:"days",channels:["instagram","gbp","facebook"],peaks:[0,3,8],lows:[7,11],capacity:3,lead:"Booked first appointment",keyword:"BOOK"},
   trades:{what:"Repairs and installations",audience:"b2c",scope:"local",ticket:450,freq:"yearly",cycle:"same",channels:["gbp","facebook","instagram"],peaks:[0,1,10,11],lows:[5,6],capacity:3,lead:"Call or booked visit",keyword:"FIX"},
-  design:{what:"Design and renovation projects",audience:"b2c",scope:"regional",ticket:12000,freq:"once",cycle:"months",channels:["instagram","pinterest","gbp","facebook"],peaks:[2,3,8,9],lows:[6,7,11],capacity:4,lead:"Booked consultation",keyword:"ROOM"},
-  coach:{what:"Courses and coaching",audience:"b2c",scope:"national",ticket:600,freq:"once",cycle:"weeks",channels:["instagram","youtube","linkedin"],peaks:[0,8],lows:[6,7,11],capacity:4,lead:"Booked intro call",keyword:"START"},
+  design:{what:"Design and renovation projects",audience:"b2c",scope:"regional",ticket:12000,freq:"once",cycle:"months",channels:["instagram","pinterest","gbp","facebook"],peaks:[2,3,8,9],lows:[6,7,11],capacity:3,lead:"Booked consultation",keyword:"ROOM"},
+  coach:{what:"Courses and coaching",audience:"b2c",scope:"national",ticket:600,freq:"once",cycle:"weeks",channels:["instagram","youtube","linkedin"],peaks:[0,8],lows:[6,7,11],capacity:3,lead:"Booked intro call",keyword:"START"},
   agency:{what:"Marketing and consulting services",audience:"b2b",scope:"national",ticket:8000,freq:"once",cycle:"months",channels:["linkedin"],peaks:[0,8,9],lows:[6,7,11],capacity:3,lead:"Booked discovery call",keyword:"AUDIT"},
   it:{what:"IT and software services",audience:"b2b",scope:"national",ticket:30000,freq:"once",cycle:"quarters",channels:["linkedin"],peaks:[0,8,9],lows:[6,7],capacity:3,lead:"Booked call",keyword:"CHECK"},
   other:{}
@@ -279,8 +279,10 @@ function buildPlan(p){
   const c=consideration(p), b2b=p.audience==="b2b";
   let rec=Math.max(2,Math.round(6-3.5*c));
   if((p.freq==="yearly"||p.freq==="once")&&p.cycle==="same")rec=Math.min(rec,3);
-  const cap=clamp(+p.capacity||rec,1,14);
-  const n=Math.min(rec,cap);
+  /* K (2026-12-01): the weekly total is what the business can make, default 3 (2 videos, 1 carousel).
+     Important-day posts count inside it, never on top. */
+  const cap=clamp(+p.capacity||3,1,14);
+  const n=cap;
   const mix=baseMix(c);
   const start=parseISO(p.start)||parseISO(nextMonday());
   const lead=LEAD_WEEKS[p.cycle]||4;
@@ -314,18 +316,22 @@ function buildPlan(p){
     const season=peak?"peak":pre?"pre":low?"low":"norm";
     const holiday=(month===11&&thu.getDate()>=21)||(month===0&&thu.getDate()<=3);
     let count=n;
-    if(peak&&c<.6&&cap>n)count=n+1;
     if(b2b&&holiday)count=Math.max(1,n-1);
     // important days whose posting date falls in this week
     let wkDays=dayList.filter(x=>x.postDate>=d&&x.postDate<=end&&!usedDays.has(x.id+iso(x.date)));
     if(mode==="growth")wkDays=[];
+    let dropped=[];
     if(mode==="both"){
-      wkDays=wkDays.filter(x=>!x.quiet&&(x.imp>=2||x.own));
-      const room=Math.max(0,count-(count>=2?1:0));
-      wkDays=wkDays.slice().sort((a,b)=>b.imp-a.imp).slice(0,room).sort((a,b)=>a.postDate-b.postDate);
+      wkDays=wkDays.filter(x=>!x.quiet);
+      /* Keep 1 promotional post when the week has an open day; the rest of the total goes to the most important days. */
+      const hasOpen=[...Array(7)].some((_,k)=>{const x=new Date(d);x.setDate(x.getDate()+k);return !isClosed(p,x,cdsAll)});
+      const room=Math.max(0,count-(count>=2&&hasOpen?1:0));
+      const ranked=wkDays.slice().sort((a,b)=>b.imp-a.imp||(b.own?1:0)-(a.own?1:0)||a.postDate-b.postDate);
+      dropped=ranked.slice(room).map(x=>({name:x.name,en:x.en,date:iso(x.date)}));
+      wkDays=ranked.slice(0,room).sort((a,b)=>a.postDate-b.postDate);
     }
     wkDays.forEach(x=>usedDays.add(x.id+iso(x.date)));
-    const growthCount=mode==="days"?0:mode==="both"?Math.max(count>=2?1:0,count-wkDays.length):count;
+    const growthCount=mode==="days"?0:mode==="both"?Math.max(0,count-wkDays.length):count;
     // weights for this week
     const w={...mix};
     if(peak){w.offer*=1.7;w.proof*=1.1;w.problem*=.8}
@@ -353,7 +359,7 @@ function buildPlan(p){
        Videos keep the hooks, sizzle and behind the scenes. Carousel photos come from the same monthly shot list. */
     const fmts=types.map(t=>{const prefs=FMT_PREF[b2b?"b2b":"b2c"][t].filter(f=>FORMAT_CH[f].some(ch=>sel.includes(ch)));
       let format=prefs[0]||"Photo post";if(prefs.length>1){fmtUse[t]=(fmtUse[t]||0)+1;format=prefs[fmtUse[t]%3===0?1:0]}return format});
-    if(canCarousel){const cand=fmts.map((f,j)=>j).filter(j=>fmts[j]==="Short video"||fmts[j]==="Carousel");
+    if(canCarousel){const cand=fmts.map((f,j)=>j).filter(j=>fmts[j]==="Short video"||fmts[j]==="Carousel"||(!b2b&&fmts[j]==="Photo post"&&FORMAT_CH["Short video"].some(ch=>sel.includes(ch))));
       fmix.cand+=cand.length;let need=Math.max(0,Math.round(fmix.cand*share)-fmix.car);
       cand.forEach(j=>fmts[j]="Short video");
       cand.slice().sort((a,b)=>CAR_RANK.indexOf(types[a])-CAR_RANK.indexOf(types[b])||a-b).forEach(j=>{if(need>0&&types[j]!=="problem"){fmts[j]="Carousel";need--;fmix.car++}})}
@@ -407,7 +413,7 @@ function buildPlan(p){
     }
     if(sel.includes("whatsapp")&&!b2b){const o=posts.find(x=>x.type==="offer");if(o&&!o.also.includes("whatsapp")&&o.primary!=="whatsapp")o.also.push("whatsapp")}
     const noPromo=somber.filter(x=>x.date>=d&&x.date<=end).map(x=>({name:x.name,en:x.en,date:iso(x.date)}));
-    weeks.push({i,wn,start:d,end,month,mk,wim,season,count,posts,code,events:mode==="growth"?evs:[],noPromo});
+    weeks.push({i,wn,start:d,end,month,mk,wim,season,count,posts,code,events:mode==="growth"?evs:[],noPromo,dropped});
   }
   // month themes
   const months=[];const seen={};
@@ -486,6 +492,7 @@ function lowerFirst(s){return s?s[0].toLowerCase()+s.slice(1):s}
 
 function flags(plan,p){
   const f=[];
+  {const dr=plan.weeks.flatMap(w=>w.dropped||[]);if(dr.length)f.push("Left out to stay within "+plan.n+" posts a week: "+dr.map(x=>x.name+" ("+fmtDay(parseISO(x.date))+")").join(", ")+".")}
   if(plan.noPromo&&plan.noPromo.length)f.push("No ads or promo posts on these somber days: "+plan.noPromo.map(x=>x.name+" ("+fmtDay(x.date)+")").join(", ")+". Pause paid ads and scheduled offer posts that day.");
   if(plan.mode!=="growth"){const dp=plan.totals.day||0;
     f.push(plan.mode==="days"?dp+" important-day posts in the year. Days-only mode leaves quiet weeks empty; most businesses need the growth plan too.":dp+" important-day posts replace growth posts in their weeks, so you post the same number per week.");
@@ -696,7 +703,7 @@ function verifyScripts(p,plan,weekNums,scripts,shots){
       if(n/got.length>.35)add("batch","warn","repeated-fact","'"+b+"' appears in "+n+" of "+got.length+" posts. Repeating the same facts makes every post read like the same ad.")});
     const firsts={};got.forEach(s=>{const k=s.script.replace(/\[[^\]]*\]/g,"").replace(/^.*(on-screen|einblendung).*$/gim,"").trim().toLowerCase().slice(0,40);(firsts[k]=firsts[k]||[]).push(s.id)});
   }
-  got.forEach(s=>{if(/\b(wolt|lieferando|uber ?eats|deliveroo|just ?eat)\b/i.test(s.script+" "+s.caption))add(s.id,"warn","platform","Sends people to a delivery platform, where the tracking code can't be used")});
+  got.forEach(s=>{if(/\b(wolt|lieferando|uber ?eats|deliveroo|just ?eat)\b/i.test((s.script+" "+s.caption).replace(/\[[^\]]*\]/g,"")))add(s.id,"warn","platform","Sends people to a delivery platform, where the tracking code can't be used")});
   return out;
 }
 function verifyPlan(p,plan){
@@ -747,6 +754,9 @@ function reportMarkdown(p,plan,weeks,scripts,checks,shots){
   }
   const ni=needsInput(p);const ph={};
   posts.forEach(x=>{const s=by[x.id];if(!s)return;(String(s.script+"\n"+s.caption).replace(/^\s*\[[^\]]*\]/gm,"").match(/\[[^\]]*\]/g)||[]).filter(b=>!/^\[S\d{2}/.test(b)).forEach(b=>(ph[b]=ph[b]||[]).push(x.id))});
+  {const dr=weeks.flatMap(w=>w.dropped||[]);if(dr.length){L.push("## Important days left out");L.push("");
+    L.push("Each week has "+plan.n+" posts, and important days count inside that total. These days did not fit, because more important days in the same week took the slots:");L.push("");
+    dr.forEach(x=>L.push("- "+x.name+(x.en&&x.en!==x.name?" ("+x.en+")":"")+", "+wd(x.date)));L.push("")}}
   L.push("## Needs client input");L.push("");
   if(!ni.length&&!Object.keys(ph).length)L.push("Nothing open.");
   ni.forEach(x=>L.push("- **"+x.label+"** is not confirmed"+(x.current?" (rough default in the profile: "+(x.current.length>140?x.current.slice(0,137)+"…":x.current)+")":"")+"."));
@@ -783,7 +793,7 @@ function planToJSON(p,plan,only){
     flags:flags(plan,p),
     months:plan.months.map(m=>({month:MONTHS[m.month]+" "+Math.floor(m.mk/12),theme:m.theme,weeks:m.weeks.map(w=>w.wn)})),
     mode:plan.mode,
-    weeks:plan.weeks.map(w=>({week:w.wn,start:iso(w.start),end:iso(w.end),season:w.season,events:w.events.map(e=>e.label),noPromo:w.noPromo.length?w.noPromo:undefined,code:w.code,
+    weeks:plan.weeks.map(w=>({week:w.wn,start:iso(w.start),end:iso(w.end),season:w.season,events:w.events.map(e=>e.label),noPromo:w.noPromo.length?w.noPromo:undefined,dropped:w.dropped&&w.dropped.length?w.dropped:undefined,code:w.code,
       posts:w.posts.map(x=>({id:x.id,type:x.type,format:x.format,channel:CHANNELS[x.primary],alsoPostTo:x.also.map(c=>CHANNELS[c]),topic:x.topic,hookIdea:x.hook,cta:x.cta,postOn:x.date,link:x.utm,
         ...(x.day?{postOn:x.date,day:x.day}:{})}))}))};
 }

@@ -35,6 +35,10 @@ Profile fields: `country` (e.g. `DE`), `closedDays` (e.g. `["Wed"]`), `closedDat
 
 Closed dates are for planning only: a festival post on a closed date becomes a plain festive greeting with no offer. Posts never say whether the business is open or closed. Every festival post goes out on the festival's own date.
 
+## Posts per week
+
+`capacity` is the weekly total, default 3 (with the default mix: 2 videos and 1 carousel). Important-day posts count inside it, never on top. In a week with more important days than slots, the most important days are kept, 1 promotional post stays if the week has an open day, and the report lists the days left out.
+
 ## Carousels
 
 Carousels are mixed in with videos: by default 1 carousel for every 2 videos (`carouselShare`, 0 to 1). They go to proof (reviews), objections and FAQs, and offer or menu breakdowns; videos keep the hooks, sizzle and behind the scenes. Each carousel has 5 to 7 slides, each with a photo from the monthly shot list, and the last slide is the call to action.
