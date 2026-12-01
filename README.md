@@ -74,6 +74,10 @@ How it works:
 
 **Add a country:** copy `days/US.js` to `days/XX.js` (two-letter code), change the list, and add `<script src="days/XX.js"></script>` to `lead-calendar.html`. The CLI finds new files on its own.
 
+## Saving clients
+
+The web page asks 6 questions (type, name and town, website link, country, closed days, plan mode). Everything else is optional; empty answers show as "needs client input" and are never guessed. The browser keeps the current client automatically. **Save client** writes one JSON file per client in the same format as the command line's `profile.json` (in Chrome or Edge on a normal web page, later changes are written to that file automatically; elsewhere it downloads the file). **Open client** loads one. All saving goes through `Store` in `lead-calendar.html`, so a database can replace it in one place.
+
 ## One client at a time
 
 - Web page: press **New client** before starting another business. It clears the answers, scripts and saved data in the browser.

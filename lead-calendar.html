@@ -159,6 +159,9 @@ details.en .script{margin-top:4px;border-style:dashed}
       <p class="sub">A 52-week posting plan built from how your customers buy. Every post moves someone one step toward your entry offer and carries a tracked link (date, week and festival in the link), so you can count leads instead of likes.</p>
     </div>
     <div class="btns">
+      <p class="status" id="saveNote" role="status"></p>
+      <button type="button" id="openBtn">Open client</button>
+      <button type="button" id="saveBtn" hidden>Save client</button>
       <button type="button" id="newBtn" hidden>New client</button>
       <button type="button" id="redoBtn" hidden>Answer the questions again</button>
       <button type="button" id="exportBtn">Export CSV</button>
@@ -357,10 +360,53 @@ const $=id=>document.getElementById(id);
 const {bilingual,MONTHS,TYPES,TKEYS,CHANNELS,PRESETS,TYPE_DEFAULTS,PRESET_TYPE,FIELDS,CH_ROLE,nextMonday,iso,parseISO,fmtDay,clamp,consideration,channelWeight,buildPlan,flags,parseScripts,verifyScripts,countries,daysForYear,closedDays,WEEKDAYS}=window.PlannerCore;
 const COUNTRIES=countries();
 
-/* ---------- storage (per-viewer convenience only) ---------- */
+/* ---------- storage ----------
+   All saving goes through Store, so a database (Supabase later) can replace it in one place.
+   1. The browser keeps the current client automatically (this browser only).
+   2. "Save client" writes one JSON file per client, in the same format as the command line's profile.json.
+      In Chrome or Edge, once you pick the file, every later change is written to it automatically.
+      Elsewhere it downloads the file, and you save again after changes. */
 const KEY="lead-calendar:v1";
-function load(){try{return JSON.parse(localStorage.getItem(KEY)||"null")}catch(e){return null}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify({profile:P,scripts:SCRIPTS,isExample:IS_EXAMPLE,month:CUR_MONTH,wizardDone:WZ_DONE,shots:SHOTS}))}catch(e){}}
+const PROFILE_KEYS=FIELDS.concat(["peaks","lows","channels"]).filter(k=>k!=="prefix"||true);
+const LINES=["questions","facts","events","closedDates"];
+function toFile(p){const o={};PROFILE_KEYS.forEach(k=>{let v=p[k];if(v==null||v==="")return;
+    if(LINES.includes(k)&&!Array.isArray(v))v=String(v).split(/\n+/).map(x=>x.trim()).filter(Boolean);
+    if(Array.isArray(v)&&!v.length&&k!=="closedDays")return;o[k]=v});return o}
+function fromFile(o){if(!o||typeof o!=="object"||Array.isArray(o))throw new Error("This file is not a client profile.");
+  const p={};Object.keys(o).forEach(k=>{if(PROFILE_KEYS.includes(k))p[k]=o[k]});
+  if(!p.name&&!p.type)throw new Error("This file has no business name or type, so it is not a client profile.");
+  ["questions","facts","events"].forEach(k=>{if(Array.isArray(p[k]))p[k]=p[k].join("\n")});return p}
+function fileName(p){return (String(p.name||"client").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"client")+".profile.json"}
+const Store={
+  handle:null,
+  autosave(state){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}},
+  restore(){try{return JSON.parse(localStorage.getItem(KEY)||"null")}catch(e){return null}},
+  forget(){try{localStorage.removeItem(KEY)}catch(e){}this.handle=null},
+  canPick(){return typeof window.showSaveFilePicker==="function"},
+  async write(h,text){const w=await h.createWritable();await w.write(text);await w.close()},
+  /* returns "file" (kept in sync from now on), "download" or "cancelled" */
+  async saveClient(p){const text=JSON.stringify(toFile(p),null,1);
+    if(this.canPick()){try{
+        if(!this.handle)this.handle=await window.showSaveFilePicker({suggestedName:fileName(p),types:[{description:"Client profile",accept:{"application/json":[".json"]}}]});
+        await this.write(this.handle,text);return "file"}
+      catch(e){if(e&&e.name==="AbortError")return "cancelled";this.handle=null}}
+    try{const dl=window.claude?await claude.use("downloads"):null;if(dl){await dl.save({filename:fileName(p),data:text});return "download"}}catch(e){if(e&&e.code==="cancelled")return "cancelled"}
+    const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:"application/json"}));a.download=fileName(p);document.body.append(a);a.click();a.remove();return "download"},
+  async syncFile(p){if(!this.handle)return;try{await this.write(this.handle,JSON.stringify(toFile(p),null,1))}catch(e){this.handle=null;setSaveNote("Lost the link to the client file. Press Save client again.")}},
+  /* returns the profile, or null if cancelled */
+  async openClient(){
+    if(typeof window.showOpenFilePicker==="function"){try{const [h]=await window.showOpenFilePicker({types:[{description:"Client profile",accept:{"application/json":[".json"]}}]});
+        const p=fromFile(JSON.parse(await (await h.getFile()).text()));this.handle=h;return p}
+      catch(e){if(e&&e.name==="AbortError")return null;if(e instanceof SyntaxError)throw new Error("This file is not valid JSON.");if(e&&/profile/.test(e.message))throw e}}
+    return new Promise((res,rej)=>{const i=document.createElement("input");i.type="file";i.accept=".json,application/json";
+      i.onchange=async()=>{const f=i.files&&i.files[0];if(!f)return res(null);try{res(fromFile(JSON.parse(await f.text())));this.handle=null}catch(e){rej(e instanceof SyntaxError?new Error("This file is not valid JSON."):e)}};
+      i.click()})}
+};
+let SYNC_T=null;
+function load(){return Store.restore()}
+function save(){Store.autosave({profile:P,scripts:SCRIPTS,isExample:IS_EXAMPLE,month:CUR_MONTH,wizardDone:WZ_DONE,shots:SHOTS});
+  if(Store.handle&&!IS_EXAMPLE){clearTimeout(SYNC_T);SYNC_T=setTimeout(()=>Store.syncFile(P),600)}}
+function setSaveNote(t){const n=document.getElementById("saveNote");if(n)n.textContent=t}
 
 
 let SHOTS={};
@@ -573,7 +619,7 @@ $("exportBtn").onclick=async()=>{
 };
 
 /* ---------- wiring ---------- */
-function onChange(){P=readForm();IS_EXAMPLE=false;save();render()}
+function onChange(){P={...P,...readForm()};IS_EXAMPLE=false;save();render()}
 let tmr;$("f").addEventListener("input",()=>{clearTimeout(tmr);tmr=setTimeout(onChange,250)});
 $("f").addEventListener("submit",e=>e.preventDefault());
 $("type").onchange=()=>{const p=readForm();const d=TYPE_DEFAULTS[p.type]||{};const keepWhat=!IS_EXAMPLE&&p.what;Object.assign(p,d,{events:""});if(keepWhat)p.what=keepWhat;IS_EXAMPLE=false;writeForm(p);onChange()};
@@ -597,22 +643,15 @@ const STEPS=[
   {key:"type",q:"What kind of business is it?",help:"This sets typical prices, how fast customers decide, busy seasons and the best channels. You can change them later.",kind:"options",
     options:()=>Object.entries(TYPE_LABELS),required:true},
   {key:"name",q:"What is the business called, and where is it?",help:"The town or area is used for local posts and Google.",kind:"pair",fields:[["name","Business name"],["location","Town or area"]],required:true},
-  {key:"ideal",q:"Who is your best customer?",help:"Who they are, what problem they have, and what they type into Google. Posts are written for this person.",kind:"area",required:true},
-  {key:"offer",q:"What small first step can a new customer take?",help:"Something free or low-risk that gets them to contact or buy for the first time. Every post ends with this.",kind:"text",required:true,ideas:()=>OFFER_IDEAS[WZ.d.type]||OFFER_IDEAS.other},
   {key:"dest",q:"Where should interested people go?",help:"A page on your own website: booking, ordering or contact. Tracking tags are added automatically, so you can count leads per post.",kind:"url",required:true},
-  {key:"questions",q:"What do customers ask you most?",help:"One question per line. These become your post topics, so real questions from calls, messages and reviews work best.",kind:"area",rows:6,required:false},
-  {key:"facts",q:"Which facts may posts mention?",help:"Opening hours, phone, prices, address. One per line. Posts state only these; anything else is left as a [gap] for you to fill.",kind:"area",rows:5,required:false},
-  {key:"country",q:"Which country is the business in?",help:"Used for holidays, festivals and shopping days like Black Friday. National days only.",kind:"options",
+  {key:"country",q:"Which country is the business in?",help:"Used for holidays, festivals and shopping days like Black Friday. National days only. Posts are written in this country's language, with an English translation for you.",kind:"options",
     options:()=>COUNTRIES.map(c=>[c.code,c.en]).concat([["","Another country (no holiday list yet)"]]),required:false},
-  {key:"language",q:"Which language do your customers read?",help:"Only captions, voiceover and text on screen use this language. Everything for you and your team stays in English. Skip to use the country's language.",kind:"options",options:()=>[["","The country's language"],["English","English"],["German","German"],["Arabic","Arabic"],["Turkish","Turkish"],["Spanish","Spanish"],["French","French"]],other:true,required:false},
   {key:"closedDays",q:"Which days are you closed?",help:"On these days a festival post is a greeting only, with no offer. Posts never say you're closed. Tap all that apply, or skip if you're open every day.",kind:"weekdays",required:false},
-  {key:"closedDates",q:"Any dates you're closed?",help:"Holidays or vacation, one per line, like 2026-12-24..2026-12-26 or 12-31 (every year). Only used for planning: on these days posts are a festive greeting with no offer. Posts never say you're closed.",kind:"area",rows:4,required:false},
   {key:"mode",q:"Which posts should the plan include?",help:"The growth plan brings leads every week. Important-day posts use holidays and special days as a reason to buy.",kind:"options",
-    options:()=>[["both","Both: growth plan plus important days"],["growth","Growth plan only"],["days","Important days only"]],required:true},
-  {key:"capacity",q:"How many posts can you really make each week?",help:"Be honest. Posting steadily at a lower number brings more customers than starting high and stopping.",kind:"options",options:()=>[[2,"2 a week"],[3,"3 a week"],[4,"4 a week"],[5,"5 a week"],[7,"Every day"]],required:true}
+    options:()=>[["both","Both: growth plan plus important days"],["growth","Growth plan only"],["days","Important days only"]],required:true}
 ];
 const WZ={i:0,d:null};
-function showWizard(on){$("wizard").hidden=!on;$("mainGrid").hidden=on;$("redoBtn").hidden=on;$("newBtn").hidden=on;$("exportBtn").hidden=on}
+function showWizard(on){$("wizard").hidden=!on;$("mainGrid").hidden=on;$("redoBtn").hidden=on;$("newBtn").hidden=on;$("exportBtn").hidden=on;$("saveBtn").hidden=on}
 function startWizard(fromExisting){WZ.i=0;WZ.d=fromExisting&&!IS_EXAMPLE?{...P}:{type:"",name:"",location:"",what:"",ideal:"",offer:"",dest:"",questions:"",facts:"",language:"",capacity:3,start:nextMonday(),
   audience:"b2c",scope:"local",ticket:50,currency:"EUR",freq:"monthly",cycle:"days",channels:["instagram","facebook","gbp"],peaks:[],lows:[],events:"",lead:"First enquiry or order",keyword:"INFO",country:"",closedDays:[],closedDates:"",mode:"both"};showWizard(true);renderStep()}
 function stepValue(st){if(st.kind==="weekdays")return closedDays(WZ.d).length?"1":"";if(st.kind==="pair")return st.fields.every(([k])=>String(WZ.d[k]||"").trim());return String(WZ.d[st.key]??"").trim()}
@@ -677,10 +716,20 @@ $("wzCard").addEventListener("submit",e=>{e.preventDefault();const st=STEPS[WZ.i
 $("wzExample").onclick=()=>{P={...PRESETS.food,type:"food",start:nextMonday()};IS_EXAMPLE=true;WZ_DONE=true;$("preset").value="food";writeForm(P);save();render();showWizard(false)};
 $("redoBtn").onclick=()=>startWizard(true);
 // New client: wipe everything from the last client (answers, scripts, saved data) and start blank
-$("newBtn").onclick=()=>{if(!window.confirm("Start a new client? This clears the current answers and scripts from this browser. Export the CSV first if you need it."))return;
-  try{localStorage.removeItem(KEY)}catch(e){}
+$("newBtn").onclick=()=>{if(!window.confirm("Start a new client? This clears the current answers and scripts from this browser. Press Save client first if you want to keep them."))return;
+  Store.forget();setSaveNote("");
   SCRIPTS={};SHOTS={};CUR_MONTH=0;SEL_WEEK=null;IS_EXAMPLE=false;WZ_DONE=false;$("desc").value="";$("aiFillStatus").textContent="";$("aiStatus").textContent="";DAYS_TOUCHED=false;startWizard(false)};
 if(WZ_DONE)showWizard(false);else startWizard(false);
+/* Save client / Open client: one JSON file per client, same format as the command line's profile.json */
+$("saveBtn").onclick=async()=>{
+  try{const r=await Store.saveClient(P);
+    setSaveNote(r==="file"?"Saved to "+fileName(P)+". Changes are now saved to that file automatically.":r==="download"?"Downloaded "+fileName(P)+". Press Save client again after changes.":"")}
+  catch(e){setSaveNote("Could not save: "+(e&&e.message||e))}};
+$("openBtn").onclick=async()=>{let p;try{p=await Store.openClient()}catch(e){setSaveNote("Could not open: "+(e&&e.message||e));return}if(!p)return;
+  P={start:nextMonday(),capacity:3,mode:"both",...p};if(!P.type)P.type="other";
+  SCRIPTS={};SHOTS={};CUR_MONTH=0;SEL_WEEK=null;IS_EXAMPLE=false;WZ_DONE=true;$("preset").value="";
+  writeForm(P);save();render();showWizard(false);
+  setSaveNote("Opened "+(P.name||"client")+"."+(Store.handle?" Changes are saved to that file automatically.":" Press Save client after changes."))};
 
 (async()=>{try{SAMPLE=window.claude?await claude.use("sample"):null}catch(e){SAMPLE=null}SAMPLE_CHECKED=true;$("aiBox").hidden=!SAMPLE;renderMonth();if(!$("wizard").hidden&&WZ.i===0)renderStep()})();
 $("aiFill").onclick=async()=>{const btn=$("aiFill");btn.disabled=true;await fillFromDescription($("desc").value,$("aiFillStatus"));btn.disabled=false};

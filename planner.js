@@ -82,7 +82,7 @@ function loadProfile(o){
   if(Array.isArray(p.facts))p.facts=p.facts.join("\n");
   if(Array.isArray(p.events))p.events=p.events.join("\n");
   if(p.mode&&!["growth","days","both"].includes(p.mode))fail("mode must be growth, days or both");
-  const miss=["name","offer","dest"].filter(k=>!p[k]);if(miss.length)fail("Profile is missing: "+miss.join(", "));
+  const miss=["name","dest"].filter(k=>!p[k]);if(miss.length)fail("Profile is missing: "+miss.join(", "));
   return p;
 }
 function pick(plan,o,dflt){

@@ -465,7 +465,9 @@ function bilingual(p){return !/^(en|english|englisch)/i.test(customerLanguage(p)
 // Fields the business has not confirmed. The tool never presents them as fact: they become "needs client input".
 const FIELD_LABEL={offer:"First-step offer",ideal:"Ideal customer",ticket:"Average order value",questions:"Customer questions",peaks:"Busy months",lows:"Quiet months",
   capacity:"Posts per week",events:"Own key dates",facts:"Facts",closedDates:"Closed dates",keyword:"Comment keyword",what:"What the business sells"};
-function unconfirmed(p){let u=p.unconfirmed||[];if(!Array.isArray(u))u=String(u).split(/[\s,;]+/);return u.filter(Boolean)}
+function unconfirmed(p){let u=p.unconfirmed||[];if(!Array.isArray(u))u=String(u).split(/[\s,;]+/);u=u.filter(Boolean);
+  /* Optional answers left empty are shown as "needs client input", never guessed. */
+  ["offer","ideal","questions","facts"].forEach(k=>{const v=p[k];if(!(Array.isArray(v)?v.join("").trim():String(v??"").trim())&&!u.includes(k))u.push(k)});return u}
 function needsInput(p){return unconfirmed(p).map(k=>{let v=p[k];if((k==="peaks"||k==="lows")&&Array.isArray(v))v=v.map(m=>MONTHS[m]);
   return{field:k,label:FIELD_LABEL[k]||k,current:(Array.isArray(v)?v.join("; "):String(v??"")).replace(/\s*\n\s*/g,"; ")}})}
 function offerText(p,L){return unconfirmed(p).includes("offer")?L.offerTodo:(p.offer||L.theOffer)}
