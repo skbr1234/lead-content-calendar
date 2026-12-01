@@ -725,6 +725,7 @@ function reportMarkdown(p,plan,weeks,scripts,checks,shots){
   posts.forEach(x=>L.push("| "+x.id+" | "+wd(x.date)+" "+postTime(p).replace(/(\d\d)(\d\d)/,"$1:$2")+" | "+(x.day?(x.day.label||x.day.name):TYPES[x.type].label)+" | "+(x.day?(x.day.quiet?"quiet":x.day.greeting?"greeting, no offer":"offer"):"lead post")+" | "+x.format+" |"));
   if(shots&&shots.shots){
     L.push("");L.push("## Shot list: film everything in one visit before "+wd(iso(first))+" (in the month before)");L.push("");
+    {const today=new Date();today.setHours(0,0,0,0);if(first<today){L.push("> **Warning: the filming date has passed.** This month's posts start "+wd(iso(first))+", so there is no time for one visit before the month. Film as early as possible and post the first weeks late, or plan next month instead.");L.push("")}}
     const locs=[];shots.shots.forEach(x=>{if(!locs.includes(x.location))locs.push(x.location)});
     locs.forEach(loc=>{L.push("### "+loc);L.push("");
       shots.shots.filter(x=>x.location===loc).forEach(x=>L.push("- **"+x.id+"** "+(x.kind==="video"?"video"+(x.seconds?" "+x.seconds+" s":""):"photo")+(x.seasonal?" · seasonal":"")+(x.reusable?" · reusable":"")+": "+x.what+""+(x.props?"  \n  Props: "+x.props:"")+"  \n  For: "+x.posts.join(", ")));
