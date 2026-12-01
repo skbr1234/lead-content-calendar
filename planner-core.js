@@ -545,6 +545,7 @@ function promptFor(p,weeks,shots){
 "- The first line is the hook: under 12 words, about the customer's situation, not about the business. Vary the hooks: at most 2 hooks in this batch may be questions. Use a scene, a bold statement or a surprising detail instead.",
 "- Build each post around its topic and event. Use only the facts this post needs, at most two. Do not repeat opening hours, prices, phone number or address in every post.",
 "- One idea per post. Speak to the ideal customer as 'you' (informal 'du' in German).",
+"- The call to action is one complete sentence: never end it on an article or 'your' (wrong: 'bestell dir deinen.'; right: 'bestell dir deinen Lieblingsburger.').",
 "- EVERY post ends with a call to action, no exceptions. Use the action from 'cta' once at the end of the script and once at the end of the caption, phrased naturally in the post language, not copied word for word. Keep a comment keyword exactly as written. Do not invent discount codes: tracking is done by a link added automatically.",
 "- Never say whether the business is open or closed on any day, and never mention closing days, holiday hours or 'we're back'. Normal opening hours from CONFIRMED FACTS may be stated for the weekday the post talks about.",
 "- Send people only to 'Link in Bio' (the business's own site) or to call. Never tell them to order through a delivery platform or marketplace: their orders can't be tracked.",
@@ -652,7 +653,9 @@ function verifyScripts(p,plan,weekNums,scripts,shots){
     if(/(geschlossen|closed|ruhetag|wieder (für (dich|euch) )?da|wieder geöffnet|we'?re back|reopen|haben (heute )?zu\b)/i.test(spokenAll))add(x.id,"error","closure","Mentions being closed or reopening. Posts must never say whether the business is open or closed.");
     if(/\b[A-Z]{2,}-W\d{2}\b/.test(all))add(x.id,"error","code","Contains a discount code. Tracking is done by the link only.");
     if(!String(s.cta||"").trim())add(x.id,"error","cta","No call to action. Every post needs one.");
-    else if(!String(s.caption).includes(String(s.cta).trim().slice(0,25)))add(x.id,"warn","cta","The call to action is not in the caption");
+    else{const bare=String(s.cta).replace(/(\s*[–-]?\s*\[offer[^\]]*\][.!]?)+\s*$/i,"").replace(/\[[^\]]*\]/g," X ").replace(/\s+/g," ").trim();
+      if(/\b(deinen|deine|dein|deinem|einen|eine|ein|den|die|das|dem|der|unseren|unsere|unser|your|the|an|a|our)\s*[.!:,–-]*$/i.test(bare))add(x.id,"error","cta","Call to action is cut off (ends with '"+bare.split(" ").pop()+"'): "+s.cta);
+      if(!String(s.caption).includes(String(s.cta).trim().slice(0,25)))add(x.id,"warn","cta","The call to action is not in the caption")}
     if(x.day&&x.day.greeting){if(/(rabatt|discount|gratis|kostenlos|free|%|deal|sale)/i.test(spokenAll))add(x.id,"warn","greeting","Greeting post, but it makes an offer");
       if(/\b(heute|jetzt|today|now|tonight|heute abend)\b/i.test(String(s.cta||"")))add(x.id,"error","greeting","Call to action on a closed day says 'today' or 'now'")}
     else if(x.day&&x.day.quiet){if(/(rabatt|discount|gratis|free|%|angebot|deal|sale)/i.test(all.replace(/\[[^\]]*\]/g," ")))add(x.id,"warn","quiet-day","Sales language on a quiet day ("+x.day.name+")")}

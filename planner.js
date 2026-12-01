@@ -168,7 +168,14 @@ function summarizeChecks(checks){const c={error:0,warn:0,info:0};checks.forEach(
       try{const text=await call(core.promptFor(p,[w],SH),o.model);all.push(...core.parseScripts(text))}
       catch(e){errors.push({week:w.wn,error:e.message})}
     }
-    const checks=core.verifyScripts(p,plan,weeks,all,SH);
+    let checks=core.verifyScripts(p,plan,weeks,all,SH);
+    /* A week with errors (a cut-off call to action, a closure mention, a missing shot...) is rewritten once, with the problems listed. */
+    for(const w of W){const ids=new Set(w.posts.map(x=>x.id));const errs=checks.filter(c=>c.severity==="error"&&ids.has(c.id));if(!errs.length)continue;
+      process.stderr.write("Rewriting week "+w.wn+" to fix "+errs.length+" problem(s)...\n");
+      try{const text=await call(core.promptFor(p,[w],SH)+"\n\nYOUR LAST ATTEMPT HAD THESE PROBLEMS. Fix them and follow every rule above:\n"+errs.map(c=>"- "+c.id+": "+c.detail).join("\n"),o.model);
+        const redo=core.parseScripts(text);redo.forEach(r=>{const i=all.findIndex(s=>s.id===r.id);if(i>=0)all[i]=r;else all.push(r)})}
+      catch(e){errors.push({week:w.wn,error:"rewrite failed: "+e.message})}}
+    checks=core.verifyScripts(p,plan,weeks,all,SH);
     return out({llm,model:o.model||null,weeks,errors,counts:summarizeChecks(checks),checks,scripts:all},o);
   }
   fail("Unknown command '"+cmd+"'. Run: node planner.js help");
