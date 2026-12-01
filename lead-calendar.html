@@ -58,6 +58,7 @@ button{font:inherit;font-weight:500;border-radius:6px;border:1px solid var(--lin
 button:hover{border-color:var(--accent)}
 button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 button:disabled{opacity:.55;cursor:default}
+.clientpick{display:flex;align-items:center;gap:6px;font-size:.9em}.clientpick select{max-width:180px}
 .btns{display:flex;flex-wrap:wrap;gap:8px}
 .step{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:11px;font-weight:600;margin-right:7px;vertical-align:1px}
 .quick{display:flex;flex-direction:column;gap:8px;background:var(--soft);border-radius:8px;padding:12px;margin-bottom:4px}
@@ -160,8 +161,11 @@ details.en .script{margin-top:4px;border-style:dashed}
     </div>
     <div class="btns">
       <p class="status" id="saveNote" role="status"></p>
-      <button type="button" id="openBtn">Open client</button>
+      <label class="clientpick" id="clientPick" hidden>My clients <select id="clientSel"><option value="">Choose a client</option></select></label>
       <button type="button" id="saveBtn" hidden>Save client</button>
+      <button type="button" id="delBtn" hidden>Delete client</button>
+      <button type="button" id="openBtn">Import file</button>
+      <button type="button" id="fileBtn" hidden>Export file</button>
       <button type="button" id="newBtn" hidden>New client</button>
       <button type="button" id="redoBtn" hidden>Answer the questions again</button>
       <button type="button" id="exportBtn">Export CSV</button>
@@ -378,7 +382,14 @@ function fromFile(o){if(!o||typeof o!=="object"||Array.isArray(o))throw new Erro
   ["questions","facts","events"].forEach(k=>{if(Array.isArray(p[k]))p[k]=p[k].join("\n")});return p}
 function fileName(p){return (String(p.name||"client").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"client")+".profile.json"}
 const Store={
-  handle:null,
+  handle:null,db:null,uid:null,col:null,
+  /* Database: each signed-in person has a private list of clients (data/users/<their id>/...). Nobody else, the owner included, can read it. */
+  async connect(){try{const db=window.claude?await claude.use("db"):null;const u=window.claude?await claude.use("user"):null;const id=u?await u.id():null;
+      if(!db||!id)return false;this.db=db;this.uid=id;this.col=db.doc("data/users/"+id+"/calendar").collection("clients");return true}catch(e){return false}},
+  watchClients(cb,err){return this.col.onSnapshot(s=>cb(s.docs.filter(d=>d.exists).map(d=>({id:d.id,...d.data()}))),err)},
+  async putClient(id,rec){await this.col.doc(id).set(rec)},
+  async getClient(id){const d=await this.col.doc(id).get();return d.exists?d.data():null},
+  async deleteClient(id){await this.col.doc(id).delete()},
   autosave(state){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}},
   restore(){try{return JSON.parse(localStorage.getItem(KEY)||"null")}catch(e){return null}},
   forget(){try{localStorage.removeItem(KEY)}catch(e){}this.handle=null},
@@ -402,9 +413,17 @@ const Store={
       i.onchange=async()=>{const f=i.files&&i.files[0];if(!f)return res(null);try{res(fromFile(JSON.parse(await f.text())));this.handle=null}catch(e){rej(e instanceof SyntaxError?new Error("This file is not valid JSON."):e)}};
       i.click()})}
 };
-let SYNC_T=null;
+let SYNC_T=null,DB_T=null,CUR_ID=null,DB_BUSY=Promise.resolve();
 function load(){return Store.restore()}
-function save(){Store.autosave({profile:P,scripts:SCRIPTS,isExample:IS_EXAMPLE,month:CUR_MONTH,wizardDone:WZ_DONE,shots:SHOTS});
+let KNOWN=new Set();
+function newClientId(p){const b=clientId(p);let id=b,i=2;while(KNOWN.has(id))id=b+"-"+i++;return id}
+function clientId(p){return (String(p.name||"client").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,60)||"client")}
+function clientRecord(){return {name:P.name||"",profile:toFile(P),scripts:SCRIPTS,shots:SHOTS,month:CUR_MONTH,updatedAt:new Date().toISOString()}}
+async function writeClient(){if(!Store.col||IS_EXAMPLE||!P||!P.name)return;if(!CUR_ID)CUR_ID=clientId(P);const id=CUR_ID,rec=clientRecord();
+  DB_BUSY=DB_BUSY.then(()=>Store.putClient(id,rec)).then(()=>setSaveNote("Saved to your account."),e=>setSaveNote(e&&e.code==="quota_exceeded"?"Could not save: the database is full. Delete old clients.":"Could not save to your account. Export the file to keep a copy."));
+  try{localStorage.setItem(KEY+":cur",id)}catch(e){}await DB_BUSY}
+function save(){Store.autosave({profile:P,scripts:SCRIPTS,isExample:IS_EXAMPLE,month:CUR_MONTH,wizardDone:WZ_DONE,shots:SHOTS,cur:CUR_ID});
+  if(Store.col&&!IS_EXAMPLE){clearTimeout(DB_T);DB_T=setTimeout(writeClient,1500)}
   if(Store.handle&&!IS_EXAMPLE){clearTimeout(SYNC_T);SYNC_T=setTimeout(()=>Store.syncFile(P),600)}}
 function setSaveNote(t){const n=document.getElementById("saveNote");if(n)n.textContent=t}
 
@@ -651,7 +670,7 @@ const STEPS=[
     options:()=>[["both","Both: growth plan plus important days"],["growth","Growth plan only"],["days","Important days only"]],required:true}
 ];
 const WZ={i:0,d:null};
-function showWizard(on){$("wizard").hidden=!on;$("mainGrid").hidden=on;$("redoBtn").hidden=on;$("newBtn").hidden=on;$("exportBtn").hidden=on;$("saveBtn").hidden=on}
+function showWizard(on){$("wizard").hidden=!on;$("mainGrid").hidden=on;$("redoBtn").hidden=on;$("newBtn").hidden=on;$("exportBtn").hidden=on;$("saveBtn").hidden=on;$("fileBtn").hidden=on;$("delBtn").hidden=on||!Store.col||!CUR_ID}
 function startWizard(fromExisting){WZ.i=0;WZ.d=fromExisting&&!IS_EXAMPLE?{...P}:{type:"",name:"",location:"",what:"",ideal:"",offer:"",dest:"",questions:"",facts:"",language:"",capacity:3,start:nextMonday(),
   audience:"b2c",scope:"local",ticket:50,currency:"EUR",freq:"monthly",cycle:"days",channels:["instagram","facebook","gbp"],peaks:[],lows:[],events:"",lead:"First enquiry or order",keyword:"INFO",country:"",closedDays:[],closedDates:"",mode:"both"};showWizard(true);renderStep()}
 function stepValue(st){if(st.kind==="weekdays")return closedDays(WZ.d).length?"1":"";if(st.kind==="pair")return st.fields.every(([k])=>String(WZ.d[k]||"").trim());return String(WZ.d[st.key]??"").trim()}
@@ -710,6 +729,7 @@ function finishWizard(){
   if(P.name)P.prefix=P.name.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,4)||"LEAD";
   if(!P.keyword)P.keyword="INFO";if(!P.currency)P.currency="EUR";
   IS_EXAMPLE=false;WZ_DONE=true;SCRIPTS={};CUR_MONTH=0;SEL_WEEK=null;$("preset").value="";
+  if(!CUR_ID&&Store.col)CUR_ID=newClientId(P);
   writeForm(P);save();render();showWizard(false);window.scrollTo(0,0);
 }
 $("wzCard").addEventListener("submit",e=>{e.preventDefault();const st=STEPS[WZ.i];if(st.required&&!stepValue(st))return;next()});
@@ -717,19 +737,36 @@ $("wzExample").onclick=()=>{P={...PRESETS.food,type:"food",start:nextMonday()};I
 $("redoBtn").onclick=()=>startWizard(true);
 // New client: wipe everything from the last client (answers, scripts, saved data) and start blank
 $("newBtn").onclick=()=>{if(!window.confirm("Start a new client? This clears the current answers and scripts from this browser. Press Save client first if you want to keep them."))return;
-  Store.forget();setSaveNote("");
+  Store.forget();setSaveNote("");CUR_ID=null;try{localStorage.removeItem(KEY+":cur")}catch(e){}$("clientSel").value="";
   SCRIPTS={};SHOTS={};CUR_MONTH=0;SEL_WEEK=null;IS_EXAMPLE=false;WZ_DONE=false;$("desc").value="";$("aiFillStatus").textContent="";$("aiStatus").textContent="";DAYS_TOUCHED=false;startWizard(false)};
 if(WZ_DONE)showWizard(false);else startWizard(false);
 /* Save client / Open client: one JSON file per client, same format as the command line's profile.json */
-$("saveBtn").onclick=async()=>{
+function useProfile(p,rec){P={start:nextMonday(),capacity:3,mode:"both",...p};if(!P.type)P.type="other";
+  SCRIPTS=(rec&&rec.scripts)||{};SHOTS=(rec&&rec.shots)||{};CUR_MONTH=(rec&&rec.month)||0;SEL_WEEK=null;IS_EXAMPLE=false;WZ_DONE=true;$("preset").value="";
+  writeForm(P);Store.autosave({profile:P,scripts:SCRIPTS,isExample:false,month:CUR_MONTH,wizardDone:true,shots:SHOTS,cur:CUR_ID});render();showWizard(false)}
+/* Save client: to the person's account when the database is there, otherwise a JSON file */
+$("saveBtn").onclick=async()=>{if(Store.col){if(!P.name){setSaveNote("Give the business a name first.");return}await writeClient();$("delBtn").hidden=false;return}
   try{const r=await Store.saveClient(P);
     setSaveNote(r==="file"?"Saved to "+fileName(P)+". Changes are now saved to that file automatically.":r==="download"?"Downloaded "+fileName(P)+". Press Save client again after changes.":"")}
   catch(e){setSaveNote("Could not save: "+(e&&e.message||e))}};
+/* Export file: the same profile as a JSON file, for the command line */
+$("fileBtn").onclick=async()=>{const h=Store.handle;Store.handle=null;try{const r=await Store.saveClient(P);if(r!=="cancelled")setSaveNote("Exported "+fileName(P)+" for the command line.")}catch(e){setSaveNote("Could not export: "+(e&&e.message||e))}Store.handle=h};
 $("openBtn").onclick=async()=>{let p;try{p=await Store.openClient()}catch(e){setSaveNote("Could not open: "+(e&&e.message||e));return}if(!p)return;
-  P={start:nextMonday(),capacity:3,mode:"both",...p};if(!P.type)P.type="other";
-  SCRIPTS={};SHOTS={};CUR_MONTH=0;SEL_WEEK=null;IS_EXAMPLE=false;WZ_DONE=true;$("preset").value="";
-  writeForm(P);save();render();showWizard(false);
-  setSaveNote("Opened "+(P.name||"client")+"."+(Store.handle?" Changes are saved to that file automatically.":" Press Save client after changes."))};
+  CUR_ID=Store.col?newClientId(p):null;useProfile(p,null);if(Store.col){await writeClient();setSaveNote("Imported "+(P.name||"client")+" and saved it to your account.")}
+  else setSaveNote("Opened "+(P.name||"client")+"."+(Store.handle?" Changes are saved to that file automatically.":" Press Save client after changes."))};
+$("clientSel").onchange=async()=>{const id=$("clientSel").value;if(!id||id===CUR_ID)return;
+  try{const rec=await Store.getClient(id);if(!rec){setSaveNote("That client was not found.");return}CUR_ID=id;useProfile(fromFile(rec.profile),rec);try{localStorage.setItem(KEY+":cur",id)}catch(e){}setSaveNote("Opened "+(rec.name||id)+" from your account.")}
+  catch(e){setSaveNote("Could not open that client.")}};
+$("delBtn").onclick=async()=>{if(!CUR_ID)return;if(!window.confirm("Delete "+(P.name||"this client")+" from your account? This cannot be undone. Export the file first if you want a copy."))return;
+  try{await Store.deleteClient(CUR_ID);setSaveNote("Deleted "+(P.name||"client")+".");CUR_ID=null;try{localStorage.removeItem(KEY+":cur")}catch(e){}$("delBtn").hidden=true}catch(e){setSaveNote("Could not delete.")}};
+(async()=>{if(!await Store.connect())return;
+  try{CUR_ID=localStorage.getItem(KEY+":cur")||null}catch(e){}
+  $("clientPick").hidden=false;$("openBtn").textContent="Import file";if(!$("wizard").hidden||!CUR_ID)$("delBtn").hidden=true;else $("delBtn").hidden=false;
+  const t=setTimeout(()=>setSaveNote("Your saved clients can't be reached yet."),10000);
+  Store.watchClients(list=>{clearTimeout(t);KNOWN=new Set(list.map(c=>c.id));const sel=$("clientSel"),cur=CUR_ID;sel.textContent="";sel.append(new Option(list.length?"Choose a client":"No saved clients yet",""));
+      list.sort((a,b)=>String(a.name).localeCompare(String(b.name))).forEach(c=>sel.append(new Option(c.name||c.id,c.id)));sel.value=list.some(c=>c.id===cur)?cur:""},
+    ()=>{clearTimeout(t);setSaveNote("Your saved clients can't be reached right now.")});
+  if(!IS_EXAMPLE&&WZ_DONE&&P&&P.name&&!CUR_ID){CUR_ID=newClientId(P);writeClient()}})();
 
 (async()=>{try{SAMPLE=window.claude?await claude.use("sample"):null}catch(e){SAMPLE=null}SAMPLE_CHECKED=true;$("aiBox").hidden=!SAMPLE;renderMonth();if(!$("wizard").hidden&&WZ.i===0)renderStep()})();
 $("aiFill").onclick=async()=>{const btn=$("aiFill");btn.disabled=true;await fillFromDescription($("desc").value,$("aiFillStatus"));btn.disabled=false};

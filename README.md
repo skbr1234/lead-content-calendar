@@ -76,7 +76,13 @@ How it works:
 
 ## Saving clients
 
-The web page asks 6 questions (type, name and town, website link, country, closed days, plan mode). Everything else is optional; empty answers show as "needs client input" and are never guessed. The browser keeps the current client automatically. **Save client** writes one JSON file per client in the same format as the command line's `profile.json` (in Chrome or Edge on a normal web page, later changes are written to that file automatically; elsewhere it downloads the file). **Open client** loads one. All saving goes through `Store` in `lead-calendar.html`, so a database can replace it in one place.
+The web page asks 6 questions (type, name and town, website link, country, closed days, plan mode). Everything else is optional; empty answers show as "needs client input" and are never guessed.
+
+- **On the published page**, clients are saved to the signed-in person's account (the page's built-in database, under `data/users/<their id>/calendar/clients/<client>`). Each person sees only their own clients; nobody else, the owner included, can read them. Changes save automatically. Pick a client under **My clients**.
+- **Export file** writes the client as JSON in the same format as the command line's `profile.json`. **Import file** loads one (and saves it to the account).
+- **Opened as a plain file** (no database), Save client writes or downloads the JSON file instead.
+
+All saving goes through `Store` in `lead-calendar.html`, so another database (e.g. Supabase) can replace it in one place.
 
 ## One client at a time
 
