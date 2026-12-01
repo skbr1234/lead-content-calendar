@@ -731,6 +731,65 @@ function verifyPlan(p,plan){
 
 
 /* A readable report made only from the plan, the scripts and the checks: nothing is written by hand. */
+/* Client version of the plan (K, 2026-12-01): for showing the business owner. Same plan and scripts, but no internal notes,
+   no tracking links, no checks and no mention of how it is made. */
+function clientMarkdown(p,plan,weeks,scripts,shots){
+  const by=Object.fromEntries((scripts||[]).map(s=>[s.id,s]));const bi=bilingual(p);
+  const wd=s=>{const d=parseISO(s);return WEEKDAYS[d.getDay()]+" "+fmtDay(d)};
+  const posts=weeks.flatMap(w=>w.posts);const first=weeks[0].start,last=weeks[weeks.length-1].end;
+  const KIND={proof:"Customer reviews",offer:"Offer",process:"How it's made",problem:"An everyday problem we solve",objection:"A common question"};
+  const topic=x=>x.day?(x.day.label||x.day.name):KIND[x.type]||x.type;
+  const chans=[...new Set(posts.map(x=>CHANNELS[x.primary]||x.primary))].join(", ");
+  const clean=t=>String(t||"").replace(/\[S\d{2}:[^\]]*\]\s*/g,"").replace(/\[needs client input\s*[:–-]\s*/gi,"[to confirm: ").replace(/:?\s*needs client input/gi,"").replace(/\[offer\]/gi,"[first-visit offer]").trim();
+  const waits=x=>{const s=by[x.id];return s&&/\[offer: needs client input\]/i.test(s.caption+" "+(s.cta||"")+" "+s.script)};
+  const L=[];
+  L.push("# "+(p.name||"Plan")+": social media plan, "+fmtDay(first)+" to "+fmtDay(last)+" "+last.getFullYear());L.push("");
+  L.push("- **"+plan.n+" posts a week** at most. Holiday posts count inside the "+plan.n+", and each goes out on the day itself.");
+  L.push("- Posted on "+chans+" at "+postTime(p).replace(/(\d\d)(\d\d)/,"$1:$2")+".");
+  L.push("- Every post ends with a call to action and links to "+String(p.dest||"").replace(/^https?:\/\//,"").replace(/\/$/,"")+", so we can count which posts bring orders.");
+  if(bi)L.push("- Posts are in "+customerLanguage(p)+". The English translation is for reference only.");
+  L.push("- On closed days we post a festive greeting with no offer.");
+  L.push("");
+  /* open points, as short questions for the owner (internal notes inside the brackets are left out) */
+  const ask=b=>{let t=b.replace(/^\[|\]$/g,"").trim();const m=t.match(/needs client input\s*[:–-]\s*(.*)$/i);
+    if(m&&m[1].trim())t=m[1];else t=t.replace(/[:–-]?\s*needs client input.*$/i,"").replace(/^(echte bewertung einfügen|review)\b.*$/i,"Real customer review");
+    t=t.replace(/^[^:]*:\s*(?=[A-Za-z])/,m=>/needs/i.test(m)?"":m);const q=t.indexOf("?");t=q>=0?t.slice(0,q+1):t.split(/\.\s/)[0];
+    t=t.replace(/[.\s]+$/,"").trim();return t?t[0].toUpperCase()+t.slice(1):""};
+  const phm=new Map();posts.forEach(x=>{const s=by[x.id];if(!s)return;(String(s.script+"\n"+s.caption+"\n"+(s.cta||"")).match(/\[[^\]]*(needs client input|bewertung einfügen)[^\]]*\]/gi)||[]).forEach(b=>{if(/^\[S\d{2}/.test(b))return;const t=ask(b);if(!t||/^(first-visit )?offer$/i.test(t))return;const k=t.toLowerCase().replace(/[^a-zäöüß]/g,"").slice(0,30);if(!phm.has(k))phm.set(k,t)})});
+  const ph=new Set(phm.values());
+  const nOffer=posts.filter(waits).length;
+  L.push("## Please confirm before we start");L.push("");
+  if(nOffer)L.push("- **The first-visit offer.** "+nOffer+" posts are waiting on it.");
+  [...ph].filter(t=>t&&!/^offer$/i.test(t)).forEach(t=>L.push("- "+t[0].toUpperCase()+t.slice(1)));
+  L.push("");
+  L.push("## Overview");L.push("");L.push("| Date | Post | Format |");L.push("|---|---|---|");
+  posts.forEach(x=>L.push("| "+wd(x.date)+" | "+topic(x)+(x.day&&x.day.greeting?" (greeting)":"")+(waits(x)?" · waiting on offer":"")+" | "+x.format+" |"));L.push("");
+  weeks.forEach((w,i)=>{L.push("## Week "+(i+1)+": "+fmtDay(w.start)+" to "+fmtDay(w.end));L.push("");
+    w.posts.forEach(x=>{const s=by[x.id];
+      L.push("### "+wd(x.date)+" · "+topic(x)+" · "+x.format);L.push("");
+      if(waits(x)){L.push("> Waiting on the first-visit offer.");L.push("")}
+      if(!s){L.push("Text to follow.");L.push("");return}
+      L.push("**"+customerLanguage(p)+"**");L.push("");
+      L.push("*"+clean(s.hook)+"*");L.push("");
+      if(x.format==="Carousel")String(s.script).split("\n").map(clean).filter(Boolean).forEach(t=>L.push("- "+t));
+      L.push("");L.push(clean(s.caption).replace(/\n/g,"  \n"));L.push("");
+      L.push("**Call to action:** "+clean(s.cta||""));L.push("");
+      if(bi){L.push("**English (for reference)**");L.push("");L.push("*"+clean(s.hook_en)+"*");L.push("");
+        if(x.format==="Carousel"&&s.script_en)String(s.script_en).split("\n").map(clean).filter(Boolean).forEach(t=>L.push("- "+t));
+        L.push("");L.push(clean(s.caption_en).replace(/\n/g,"  \n"));L.push("");if(s.cta_en){L.push("**Call to action:** "+clean(s.cta_en));L.push("")}}
+    })});
+  if(shots&&shots.shots){
+    const when=iso(first);const dates=Object.fromEntries(posts.map(x=>[x.id,fmtDay(parseISO(x.date))]));
+    L.push("## Filming: one visit for the whole month");L.push("");
+    L.push("We film everything for the month in one visit"+(first>new Date()?", before "+wd(when):", as early as possible")+". Shots marked reusable can be used again in later months.");L.push("");
+    const locs=[];shots.shots.forEach(x=>{if(!locs.includes(x.location))locs.push(x.location)});
+    locs.forEach(loc=>{L.push("### "+loc);L.push("");
+      shots.shots.filter(x=>x.location===loc).forEach(x=>L.push("- "+(x.kind==="video"?"Video":"Photo")+(x.reusable?" (reusable)":"")+": "+clean(x.what)+(x.props?" Props: "+x.props:"")+" *For "+x.posts.map(id=>dates[id]).filter(Boolean).join(", ")+".*"));
+      L.push("")});
+    if(shots.kit&&shots.kit.length){L.push("**To bring:** "+shots.kit.join(", "));L.push("")}
+  }
+  return L.join("\n")+"\n";
+}
 function reportMarkdown(p,plan,weeks,scripts,checks,shots){
   const by=Object.fromEntries((scripts||[]).map(s=>[s.id,s]));const bi=bilingual(p);
   const wd=s=>{const d=parseISO(s);return WEEKDAYS[d.getDay()]+" "+fmtDay(d)};
@@ -799,6 +858,6 @@ function planToJSON(p,plan,only){
 }
 return {MONTHS,TYPES,TKEYS,CHANNELS,PRESETS,TYPE_DEFAULTS,PRESET_TYPE,FIELDS,CH_ROLE,
   nextMonday,iso,parseISO,fmtDay,clamp,consideration,archetype,channelWeight,buildPlan,flags,
-  promptFor,briefsFor,parseScripts,verifyScripts,verifyPlan,planToJSON,lang,bilingual,customerLanguage,mainCta,carouselShare,selectWeeks,reportMarkdown,postTime,shotPromptFor,parseShots,verifyShots,trackLink,isoWeek,needsInput,closedDateSet,isClosed,
+  promptFor,briefsFor,parseScripts,verifyScripts,verifyPlan,planToJSON,lang,bilingual,customerLanguage,mainCta,clientMarkdown,carouselShare,selectWeeks,reportMarkdown,postTime,shotPromptFor,parseShots,verifyShots,trackLink,isoWeek,needsInput,closedDateSet,isClosed,
   registerCountry,countryData,countries,easterSunday,resolveDay,daysForYear,planDays,closedDays,WEEKDAYS};
 });
