@@ -356,7 +356,8 @@ function buildPlan(p){
       let topic;
       if(t==="proof"){const list=(c<.5?L.proofFast:L.proofSlow);topic=list[used.proof%list.length](p);used.proof++}
       else if(t==="offer"){const o=offerText(p,L);const ang=L.offerAngles[used.offer%L.offerAngles.length];used.offer++;
-        const ev0=evs.find(e=>!wkDays.some(x=>x.name===e.label));
+        /* K's rule: a festival is only named in a post ON its date. When the plan has day posts, those carry the festival, so growth posts never borrow its name. */
+        const ev0=mode==="growth"?evs.find(e=>!wkDays.some(x=>x.name===e.label)):null;
         topic=(ev0&&!weekTopics.some(x=>x.startsWith(ev0.label))?ev0.label+": "+o:ang(o));
         if(weekTopics.includes(topic))topic=L.offerAngles[used.offer++%L.offerAngles.length](o)}
       else{const b=buckets[t].length?buckets[t]:qs;if(b.length){
@@ -397,7 +398,7 @@ function buildPlan(p){
     }
     if(sel.includes("whatsapp")&&!b2b){const o=posts.find(x=>x.type==="offer");if(o&&!o.also.includes("whatsapp")&&o.primary!=="whatsapp")o.also.push("whatsapp")}
     const noPromo=somber.filter(x=>x.date>=d&&x.date<=end).map(x=>({name:x.name,en:x.en,date:iso(x.date)}));
-    weeks.push({i,wn,start:d,end,month,mk,wim,season,count,posts,code,events:evs,noPromo});
+    weeks.push({i,wn,start:d,end,month,mk,wim,season,count,posts,code,events:mode==="growth"?evs:[],noPromo});
   }
   // month themes
   const months=[];const seen={};
