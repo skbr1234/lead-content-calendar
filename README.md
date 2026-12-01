@@ -33,7 +33,24 @@ node planner.js plan --profile client.json --mode both              # growth pla
 
 Profile fields: `country` (e.g. `DE`), `closedDays` (e.g. `["Wed"]`), `closedDates` (e.g. `["2026-12-24..2026-12-26", "12-31"]`), `mode` (`growth`, `days` or `both`).
 
-Closed dates: a day post on a closed date becomes a greeting with no offer or code. If the post goes out before a closed day, it says when the last open day is. A "we're open again" post with the offer is added on the first open day after.
+Closed dates are for planning only: a festival post on a closed date becomes a plain festive greeting with no offer. Posts never say whether the business is open or closed. Every festival post goes out on the festival's own date.
+
+## Tracking
+
+Each post's link is the business's own URL with standard UTM fields only (GA4 reports them without setup):
+`utm_source` = channel, `utm_medium` = social, `utm_campaign` = festival or post type (e.g. `christmas-day`), `utm_content` = publish date and time (e.g. `2026-12-25_1600`, time from `postTime`), `utm_term` = week (e.g. `w52`), `utm_id` = optional custom tag (`utmTag`). The link is added to the "caption to copy". No discount codes, no short links.
+
+## Monthly shot list
+
+Clients are far away, so all footage for a month is filmed in one visit in the month before:
+
+```bash
+node planner.js shots   --profile client.json --month 2026-12 --out shots.json
+node planner.js scripts --profile client.json --month 2026-12 --shots shots.json --out scripts.json
+node planner.js report  --profile client.json --month 2026-12 --shots shots.json --scripts scripts.json --out report.md
+```
+
+The shot list is grouped by location, marks seasonal and reusable shots and lists the props to bring. Scripts may only use shots from the list (checked by `verify`).
 
 ## Unknowns and English
 

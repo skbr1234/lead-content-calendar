@@ -26,6 +26,9 @@ Commands (all print JSON to stdout; errors print {"error":...} and exit 1):
                                  Writes scripts for those weeks with a model, then checks them
   verify   --profile FILE --scripts FILE [--weeks 1-4]
                                  Checks scripts from any source against the plan and facts
+  shots    --profile FILE --month 2026-12 [--llm ...] --out shots.json
+                                 One shot list for the month, grouped for a single filming visit.
+                                 Run it first, then pass --shots shots.json to scripts and report
   report   --profile FILE --scripts FILE [--month 2026-12 | --weeks 1-4] --out FILE.md
                                  Readable report (scripts, English, needs client input, checks),
                                  made only from the plan and the scripts
@@ -59,7 +62,9 @@ const SCHEMA={
   start:"First Monday, YYYY-MM-DD",language:"Script language, e.g. Deutsch or English",
   country:"Country code for important days, e.g. DE or US (see 'countries'). National days only.",
   closedDays:"Weekdays the business is closed, e.g. [\"Wed\"]. Day posts never land on these.",
-  closedDates:"Specific closed dates, e.g. [\"2026-12-24..2026-12-26\", \"12-31\", \"01-01\"] (MM-DD repeats every year). Day posts on these become greetings with no offer, the offer moves to the open days around them, and a 'we're open again' post is added.",
+  closedDates:"Specific closed dates, e.g. [\"2026-12-24..2026-12-26\", \"12-31\", \"01-01\"] (MM-DD repeats every year). Used for scheduling only: festival posts on these dates become plain greetings with no offer. Posts never mention closures.",
+  postTime:"Scheduled publish time, e.g. \"16:00\" (default 16:00 for food, 09:00 otherwise). Goes into utm_content with the date.",
+  utmTag:"Optional custom tag added to every tracking link as utm_id, e.g. \"winter-shoot\".",
   mode:"growth (default) | days (important-day posts only) | both"
 };
 
@@ -101,13 +106,14 @@ function callClaudeCli(prompt,model){
     ch.stdin.end(prompt);
   });
 }
+function loadShots(o){if(!o.shots)return null;try{return core.parseShots(JSON.parse(fs.readFileSync(o.shots,"utf8")))}catch(e){fail("Can't read shots: "+e.message)}}
 function toCsv(p,plan,scripts,only){
   const by=Object.fromEntries((scripts||[]).map(s=>[s.id,s]));
   const bi=core.bilingual(p);
-  const rows=[["Week","Start","End","Post on","Important day","Month theme","Season","Post type","Format","Main channel","Also post to","Topic","Hook","Script","Caption",...(bi?["Hook (English)","Script (English)","Caption (English)"]:[]),"Call to action","Tracking code","Tracked link"]];
+  const rows=[["Week","Publish on","Important day","Month theme","Season","Post type","Format","Main channel","Also post to","Topic","Hook","Script","Caption",...(bi?["Hook (English)","Script (English)","Caption (English)"]:[]),"Call to action","Tracked link","Caption to copy"]];
   const keep=only?new Set(only.map(w=>w.wn)):null;
   plan.months.forEach(m=>m.weeks.forEach(w=>{if(keep&&!keep.has(w.wn))return;w.posts.forEach(x=>{const s=by[x.id];
-    rows.push([w.wn,core.iso(w.start),core.iso(w.end),x.date||"",x.day?x.day.name+" ("+x.day.date+")":"",m.theme,w.season,core.TYPES[x.type].label,x.format,core.CHANNELS[x.primary],x.also.map(c=>core.CHANNELS[c]).join("; "),x.topic,s?s.hook:x.hook,s?s.script:"",s?s.caption:"",...(bi?[s?s.hook_en||"":"",s?s.script_en||"":"",s?s.caption_en||"":""]:[]),x.cta,x.code,x.utm])})}));
+    rows.push([w.wn,x.date||"",x.day?(x.day.label||x.day.name):"",m.theme,w.season,core.TYPES[x.type].label,x.format,core.CHANNELS[x.primary],x.also.map(c=>core.CHANNELS[c]).join("; "),x.topic,s?s.hook:x.hook,s?s.script:"",s?s.caption:"",...(bi?[s?s.hook_en||"":"",s?s.script_en||"":"",s?s.caption_en||"":""]:[]),x.cta,x.utm,s?s.caption.trim()+(x.utm&&!(x.day&&(x.day.greeting||x.day.quiet))?"\n\n"+x.utm:""):""])})}));
   return "﻿"+rows.map(r=>r.map(v=>{v=String(v??"");return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(",")).join("\n");
 }
 function summarizeChecks(checks){const c={error:0,warn:0,info:0};checks.forEach(x=>c[x.severity]++);return c}
@@ -133,26 +139,34 @@ function summarizeChecks(checks){const c={error:0,warn:0,info:0};checks.forEach(
   if(cmd==="report"){if(!o.out)fail("report needs --out FILE.md");if(!o.scripts)fail("report needs --scripts FILE");
     let sc;try{const raw=JSON.parse(fs.readFileSync(o.scripts,"utf8"));sc=core.parseScripts(Array.isArray(raw)?raw:raw.scripts)}catch(e){fail("Can't read scripts: "+e.message)}
     const ids=new Set(sc.map(s=>s.id));const W=o.month||o.weeks?pick(plan,o):plan.weeks.filter(w=>w.posts.some(x=>ids.has(x.id)));
-    const checks=core.verifyScripts(p,plan,W.map(w=>+w.wn),sc);
-    fs.writeFileSync(o.out,core.reportMarkdown(p,plan,W,sc,checks));process.stdout.write(JSON.stringify({written:o.out,posts:W.reduce((n,w)=>n+w.posts.length,0),scripts:sc.length})+"\n");return}
+    const shots=loadShots(o);const checks=core.verifyScripts(p,plan,W.map(w=>+w.wn),sc,shots).concat(shots?core.verifyShots(plan,W,shots):[]);
+    fs.writeFileSync(o.out,core.reportMarkdown(p,plan,W,sc,checks,shots));process.stdout.write(JSON.stringify({written:o.out,posts:W.reduce((n,w)=>n+w.posts.length,0),scripts:sc.length})+"\n");return}
   if(cmd==="csv"){if(!o.out)fail("csv needs --out FILE");let sc=null;if(o.scripts){{const raw=JSON.parse(fs.readFileSync(o.scripts,"utf8"));sc=core.parseScripts(Array.isArray(raw)?raw:raw.scripts)}}
     const W=o.month||o.weeks?pick(plan,o):null;
     fs.writeFileSync(o.out,toCsv(p,plan,sc,W));process.stdout.write(JSON.stringify({written:o.out,rows:W?W.reduce((n,w)=>n+w.posts.length,0):plan.total})+"\n");return}
   const W=pick(plan,o,{weeks:"1-4"});const weeks=W.map(w=>+w.wn);
-  if(cmd==="prompt")return out({weeks:W.map(w=>({week:w.wn,postIds:w.posts.map(x=>x.id),prompt:core.promptFor(p,[w])}))},o);
+  const SH=loadShots(o);
+  if(cmd==="prompt")return out({weeks:W.map(w=>({week:w.wn,postIds:w.posts.map(x=>x.id),prompt:core.promptFor(p,[w],SH)}))},o);
+  if(cmd==="shots"){
+    const llm=o.llm||(process.env.ANTHROPIC_API_KEY?"api":"claude-cli");const call=llm==="api"?callApi:llm==="claude-cli"?callClaudeCli:null;if(!call)fail("Unknown --llm");
+    if(o.prompt)return out({prompt:core.shotPromptFor(p,W)},o);
+    process.stderr.write("Planning the shot list for "+W.length+" weeks...\n");
+    let sh;try{sh=core.parseShots(await call(core.shotPromptFor(p,W),o.model))}catch(e){fail(e.message)}
+    const checks=core.verifyShots(plan,W,sh);return out({...sh,weeks:W.map(w=>w.wn),checks},o);
+  }
   if(cmd==="verify"){if(!o.scripts)fail("verify needs --scripts FILE");let sc;try{{const raw=JSON.parse(fs.readFileSync(o.scripts,"utf8"));sc=core.parseScripts(Array.isArray(raw)?raw:raw.scripts)}}catch(e){fail("Can't read scripts: "+e.message)}
     const ids=new Set(sc.map(s=>s.id));const wk=o.weeks||o.month?weeks:plan.weeks.filter(w=>w.posts.some(x=>ids.has(x.id))).map(w=>+w.wn);
-    const checks=core.verifyScripts(p,plan,wk,sc);return out({weeks:wk,counts:summarizeChecks(checks),checks},o)}
+    const checks=core.verifyScripts(p,plan,wk,sc,SH);return out({weeks:wk,counts:summarizeChecks(checks),checks},o)}
   if(cmd==="scripts"){
     const llm=o.llm||(process.env.ANTHROPIC_API_KEY?"api":"claude-cli");const call=llm==="api"?callApi:llm==="claude-cli"?callClaudeCli:null;
     if(!call)fail("Unknown --llm. Use api or claude-cli");
     const all=[],errors=[];
     for(const w of W){
       process.stderr.write("Writing week "+w.wn+"...\n");
-      try{const text=await call(core.promptFor(p,[w]),o.model);all.push(...core.parseScripts(text))}
+      try{const text=await call(core.promptFor(p,[w],SH),o.model);all.push(...core.parseScripts(text))}
       catch(e){errors.push({week:w.wn,error:e.message})}
     }
-    const checks=core.verifyScripts(p,plan,weeks,all);
+    const checks=core.verifyScripts(p,plan,weeks,all,SH);
     return out({llm,model:o.model||null,weeks,errors,counts:summarizeChecks(checks),checks,scripts:all},o);
   }
   fail("Unknown command '"+cmd+"'. Run: node planner.js help");

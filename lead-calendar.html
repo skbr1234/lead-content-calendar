@@ -142,6 +142,9 @@ details summary{cursor:pointer;font-weight:500}
 .dbar label{flex:0 1 180px}
 .tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:4px;background:var(--soft);color:var(--muted);margin:1px 4px 1px 0}
 .tag.no{background:var(--warn-bg);color:var(--warn)}
+details.shots{background:var(--soft);border-radius:8px;padding:10px 12px;margin-bottom:12px}
+details.shots h3{font-size:13px;margin:10px 0 4px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+details.shots ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
 details.en summary{font-size:12px;color:var(--muted);font-weight:500}
 details.en .script{margin-top:4px;border-style:dashed}
 .pdate{font-size:12px;color:var(--t-day);font-weight:600}
@@ -153,7 +156,7 @@ details.en .script{margin-top:4px;border-style:dashed}
   <header class="top">
     <div>
       <h1>Lead Content Calendar</h1>
-      <p class="sub">A 52-week posting plan built from how your customers buy. Every post moves someone one step toward your entry offer and carries a code or link, so you can count leads instead of likes.</p>
+      <p class="sub">A 52-week posting plan built from how your customers buy. Every post moves someone one step toward your entry offer and carries a tracked link (date, week and festival in the link), so you can count leads instead of likes.</p>
     </div>
     <div class="btns">
       <button type="button" id="newBtn" hidden>New client</button>
@@ -250,7 +253,7 @@ details.en .script{margin-top:4px;border-style:dashed}
             <div><h3>Busy months</h3><div class="chips" id="peaks"></div></div>
             <div><h3>Quiet months</h3><div class="chips" id="lows"></div></div>
             <label>Key dates <small>One per line, as MM-DD Name</small><textarea id="events" rows="3"></textarea></label>
-            <label>Closed dates <small>One per line: 2026-12-24..2026-12-26, or 12-31 for every year. Greeting posts only, no offers.</small><textarea id="closedDates" rows="3"></textarea></label>
+            <label>Closed dates <small>One per line: 2026-12-24..2026-12-26, or 12-31 for every year. Greeting posts only, no offers. Never mentioned in posts.</small><textarea id="closedDates" rows="3"></textarea></label>
           </fieldset>
           <fieldset>
             <legend>Channels and effort</legend>
@@ -319,11 +322,13 @@ details.en .script{margin-top:4px;border-style:dashed}
         <div class="mhead">
           <div><h3 id="mRange"></h3><div class="theme" id="mTheme"></div></div>
           <div class="btns">
-            <button type="button" class="primary" id="writeMonth">Write scripts for this month</button>
+            <button type="button" id="shotBtn">1. Shot list for this month</button>
+            <button type="button" class="primary" id="writeMonth">2. Write scripts for this month</button>
             <button type="button" id="stopBtn" hidden>Stop</button>
           </div>
         </div>
         <p class="status" id="aiStatus"></p>
+        <div id="shotBox"></div>
         <div id="weeks"></div>
       </section>
 
@@ -354,9 +359,10 @@ const COUNTRIES=countries();
 /* ---------- storage (per-viewer convenience only) ---------- */
 const KEY="lead-calendar:v1";
 function load(){try{return JSON.parse(localStorage.getItem(KEY)||"null")}catch(e){return null}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify({profile:P,scripts:SCRIPTS,isExample:IS_EXAMPLE,month:CUR_MONTH,wizardDone:WZ_DONE}))}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({profile:P,scripts:SCRIPTS,isExample:IS_EXAMPLE,month:CUR_MONTH,wizardDone:WZ_DONE,shots:SHOTS}))}catch(e){}}
 
 
+let SHOTS={};
 let P=null, SCRIPTS={}, IS_EXAMPLE=true, CUR_MONTH=0, PLAN=null, SEL_WEEK=null, WZ_DONE=false;
 
 
@@ -451,6 +457,7 @@ function renderMonth(){
   const m=PLAN.months[CUR_MONTH];
   $("mRange").textContent=fmtDay(m.weeks[0].start)+" to "+fmtDay(m.weeks[m.weeks.length-1].end)+" · "+m.weeks.reduce((s,w)=>s+w.count,0)+" posts";
   $("mTheme").textContent=m.theme;
+  renderShots(m);
   const host=$("weeks");host.textContent="";
   m.weeks.forEach(w=>{
     const sec=el("div","week");sec.id="wk-"+w.wn;
@@ -459,7 +466,7 @@ function renderMonth(){
     if(w.season!=="norm")h.append(el("span","pill "+w.season,{peak:"Busy",pre:"Build-up",low:"Quiet"}[w.season]));
     w.events.forEach(e=>h.append(el("span","pill",e.label)));
     (w.noPromo||[]).forEach(e=>{const t=el("span","tag no","No promo: "+e.name+" "+fmtDay(parseISO(e.date)));t.title="Somber day. Pause ads and offer posts that day.";h.append(t)});
-    const cd=el("span","hint");cd.append("Tracking code ",el("span","code",w.code));h.append(cd);
+    const cd=el("span","hint",w.code);h.append(cd);
     const wb=el("button",null,"Write this week");wb.type="button";wb.onclick=()=>writeWeeks([w]);wb.className="aiBtn";h.append(wb);
     sec.append(h);
     const grid=el("div","posts");
@@ -470,14 +477,30 @@ function renderMonth(){
       const cb=el("button",null,"Copy prompt");cb.type="button";cb.style.marginTop="6px";cb.onclick=()=>copy(pre.textContent,cb);det.append(cb);sec.append(det)}
     host.append(sec);
   });
-  document.querySelectorAll(".aiBtn,#writeMonth").forEach(b=>b.hidden=!SAMPLE);
+  document.querySelectorAll(".aiBtn,#writeMonth,#shotBtn").forEach(b=>b.hidden=!SAMPLE);
   if(!SAMPLE)$("aiStatus").textContent=SAMPLE_CHECKED?"Script writing with Claude isn't available in this view. Each week has a prompt you can copy into Claude instead.":"";
+}
+function renderShots(m){
+  const box=$("shotBox");box.textContent="";const sh=SHOTS[m.mk];if(!sh)return;
+  const det=el("details","shots");det.open=true;det.append(el("summary",null,"Shot list: film all "+sh.shots.length+" shots in one visit before the month starts"));
+  const locs=[];sh.shots.forEach(x=>{if(!locs.includes(x.location))locs.push(x.location)});
+  locs.forEach(loc=>{det.append(el("h3",null,loc));const ul=el("ul");sh.shots.filter(x=>x.location===loc).forEach(x=>{const li=el("li");
+    li.append(el("b",null,x.id+" "),document.createTextNode((x.kind==="video"?"Video"+(x.seconds?" "+x.seconds+" s":""):"Photo")+": "+x.what));
+    if(x.what_en)li.append(el("div","hint",x.what_en));
+    const t=el("div");if(x.seasonal)t.append(el("span","tag","Seasonal"));if(x.reusable)t.append(el("span","tag","Reusable"));if(x.props)t.append(el("span","tag","Props: "+x.props));t.append(el("span","tag","For "+x.posts.join(", ")));li.append(t);ul.append(li)});det.append(ul)});
+  if(sh.kit&&sh.kit.length)det.append(el("p",null,"Bring: "+sh.kit.join(", ")));
+  box.append(det);
+}
+async function writeShots(){
+  if(!SAMPLE)return;const m=PLAN.months[CUR_MONTH];const st=$("aiStatus");st.classList.remove("err");st.textContent="Planning the shot list for the month…";
+  try{const {text}=await SAMPLE(window.PlannerCore.shotPromptFor(P,m.weeks));SHOTS[m.mk]=window.PlannerCore.parseShots(text);save();renderMonth();st.textContent="Shot list ready. Now write the scripts: they will use only these shots."}
+  catch(e){st.classList.add("err");st.textContent="Couldn't make the shot list: "+((e&&e.message)||"unknown error")}
 }
 function renderPost(x){
   const d=el("article","post");d.style.setProperty("--tc","var(--t-"+x.type+")");
   const top=el("div","ptop");top.append(el("span","ptype",TYPES[x.type].label),el("span","pfmt",x.format+" · "+CHANNELS[x.primary]+(x.also.length?" + "+x.also.map(c=>CHANNELS[c]).join(", "):"")));
   d.append(top);
-  if(x.day){const pd=parseISO(x.date),dd=parseISO(x.day.date);d.append(el("div","pdate","Post on "+WEEKDAYS[pd.getDay()]+" "+fmtDay(pd)+(x.date!==x.day.date?" · day is "+WEEKDAYS[dd.getDay()]+" "+fmtDay(dd):"")+(x.day.closedOnDay?" · you're closed that day":"")))}
+  if(x.date){const pd=parseISO(x.date);d.append(el("div","pdate","Publish on "+WEEKDAYS[pd.getDay()]+" "+fmtDay(pd)+(x.day&&x.day.greeting?" · greeting only, no offer":"")))}
   d.append(el("div","ptopic",x.topic));
   const sc=SCRIPTS[x.id];
   if(sc&&sc.sig===sigOf(x)){
@@ -487,7 +510,7 @@ function renderPost(x){
     if(sc.script_en){const en=el("details","en");en.open=true;en.append(el("summary",null,"English translation"));
       const eb=el("div","script");eb.append(el("b",null,sc.hook_en||""));eb.append(document.createTextNode(sc.script_en||""));
       if(sc.caption_en)eb.append(el("div","hint","\nCaption: "+sc.caption_en));en.append(eb);d.append(en)}
-    const cb=el("button",null,"Copy script");cb.type="button";cb.style.alignSelf="flex-start";cb.onclick=()=>copy((sc.hook||"")+"\n\n"+(sc.script||"")+"\n\nCaption: "+(sc.caption||"")+"\n\n"+x.cta,cb);d.append(cb);
+    const cb=el("button",null,"Copy script");cb.type="button";cb.style.alignSelf="flex-start";cb.onclick=()=>copy((sc.hook||"")+"\n\n"+(sc.script||"")+"\n\nCaption:\n"+(sc.caption||"")+(x.utm&&!(x.day&&(x.day.greeting||x.day.quiet))?"\n\n"+x.utm:""),cb);d.append(cb);
   }else d.append(el("div","phook","Hook idea: "+x.hook));
   const c=el("div","pcta");c.append(el("b",null,"Call to action: "),document.createTextNode(x.cta));
   if(x.utm){c.append(el("br"));const u=el("span","code",x.utm);c.append(u)}
@@ -503,7 +526,7 @@ function fallbackCopy(text,btn){const t=document.createElement("textarea");t.val
 
 /* ---------- AI scripts ---------- */
 let SAMPLE=null,SAMPLE_CHECKED=false,ctl=null,LAST_CHECKS=[];
-function promptFor(weeks){return window.PlannerCore.promptFor(P,weeks)}
+function promptFor(weeks){const m=PLAN&&PLAN.months[CUR_MONTH];return window.PlannerCore.promptFor(P,weeks,m&&SHOTS[m.mk]||null)}
 async function writeWeeks(weeks){
   if(!SAMPLE)return;
   ctl=new AbortController();
@@ -531,14 +554,15 @@ async function writeWeeks(weeks){
   }
 }
 $("writeMonth").onclick=()=>writeWeeks(PLAN.months[CUR_MONTH].weeks);
+$("shotBtn").onclick=()=>writeShots();
 $("stopBtn").onclick=()=>ctl&&ctl.abort();
 
 /* ---------- export ---------- */
 function csv(){
   const bi=bilingual(P);
-  const rows=[["Week","Start","Post on","Important day","Month theme","Season","Type","Format","Main channel","Also post to","Topic","Hook","Script","Caption",...(bi?["Hook (English)","Script (English)","Caption (English)"]:[]),"Call to action","Tracking code","Tracked link"]];
+  const rows=[["Week","Start","Publish on","Important day","Month theme","Season","Type","Format","Main channel","Also post to","Topic","Hook","Script","Caption",...(bi?["Hook (English)","Script (English)","Caption (English)"]:[]),"Call to action","Tracked link","Caption to copy"]];
   PLAN.months.forEach(m=>m.weeks.forEach(w=>w.posts.forEach(x=>{const s=SCRIPTS[x.id]&&SCRIPTS[x.id].sig===sigOf(x)?SCRIPTS[x.id]:null;
-    rows.push([w.wn,iso(w.start),x.date||"",x.day?x.day.name+" ("+x.day.date+")":"",m.theme,w.season,TYPES[x.type].label,x.format,CHANNELS[x.primary],x.also.map(c=>CHANNELS[c]).join("; "),x.topic,s?s.hook:x.hook,s?s.script:"",s?s.caption:"",...(bi?[s?s.hook_en||"":"",s?s.script_en||"":"",s?s.caption_en||"":""]:[]),x.cta,x.code,x.utm])})));
+    rows.push([w.wn,iso(w.start),x.date||"",x.day?(x.day.label||x.day.name):"",m.theme,w.season,TYPES[x.type].label,x.format,CHANNELS[x.primary],x.also.map(c=>CHANNELS[c]).join("; "),x.topic,s?s.hook:x.hook,s?s.script:"",s?s.caption:"",...(bi?[s?s.hook_en||"":"",s?s.script_en||"":"",s?s.caption_en||"":""]:[]),x.cta,x.utm,s?s.caption.trim()+(x.utm&&!(x.day&&(x.day.greeting||x.day.quiet))?"\n\n"+x.utm:""):""])})));
   return rows.map(r=>r.map(v=>{v=String(v??"");return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(",")).join("\n");
 }
 $("exportBtn").onclick=async()=>{
@@ -560,7 +584,7 @@ $("recBtn").onclick=()=>{const p=readForm();const c=consideration(p);
 
 buildChips();
 const saved=load();
-if(saved&&saved.profile){P=saved.profile;SCRIPTS=saved.scripts||{};IS_EXAMPLE=!!saved.isExample;CUR_MONTH=saved.month||0;WZ_DONE=!!saved.wizardDone}
+if(saved&&saved.profile){P=saved.profile;SCRIPTS=saved.scripts||{};IS_EXAMPLE=!!saved.isExample;CUR_MONTH=saved.month||0;SHOTS=saved.shots||{};WZ_DONE=!!saved.wizardDone}
 else{P={...PRESETS.food,type:"food",start:nextMonday()};IS_EXAMPLE=true;$("preset").value="food"}
 if(!P.type)P.type="other";
 writeForm(P);render();
@@ -581,7 +605,7 @@ const STEPS=[
   {key:"country",q:"Which country is the business in?",help:"Used for holidays, festivals and shopping days like Black Friday. National days only.",kind:"options",
     options:()=>COUNTRIES.map(c=>[c.code,c.en]).concat([["","Another country (no holiday list yet)"]]),required:false},
   {key:"closedDays",q:"Which days are you closed?",help:"Posts about a holiday never land on a day you're closed. Tap all that apply, or skip if you're open every day.",kind:"weekdays",required:false},
-  {key:"closedDates",q:"Any dates you're closed?",help:"Holidays or vacation, one per line, like 2026-12-24..2026-12-26 or 12-31 (every year). On these days the plan posts a greeting only, with no offer, and moves the offer to the open days around them.",kind:"area",rows:4,required:false},
+  {key:"closedDates",q:"Any dates you're closed?",help:"Holidays or vacation, one per line, like 2026-12-24..2026-12-26 or 12-31 (every year). Only used for planning: on these days posts are a festive greeting with no offer. Posts never say you're closed.",kind:"area",rows:4,required:false},
   {key:"mode",q:"Which posts should the plan include?",help:"The growth plan brings leads every week. Important-day posts use holidays and special days as a reason to buy.",kind:"options",
     options:()=>[["both","Both: growth plan plus important days"],["growth","Growth plan only"],["days","Important days only"]],required:true},
   {key:"capacity",q:"How many posts can you really make each week?",help:"Be honest. Posting steadily at a lower number brings more customers than starting high and stopping.",kind:"options",options:()=>[[2,"2 a week"],[3,"3 a week"],[4,"4 a week"],[5,"5 a week"],[7,"Every day"]],required:true}
@@ -654,7 +678,7 @@ $("redoBtn").onclick=()=>startWizard(true);
 // New client: wipe everything from the last client (answers, scripts, saved data) and start blank
 $("newBtn").onclick=()=>{if(!window.confirm("Start a new client? This clears the current answers and scripts from this browser. Export the CSV first if you need it."))return;
   try{localStorage.removeItem(KEY)}catch(e){}
-  SCRIPTS={};CUR_MONTH=0;SEL_WEEK=null;IS_EXAMPLE=false;WZ_DONE=false;$("desc").value="";$("aiFillStatus").textContent="";$("aiStatus").textContent="";DAYS_TOUCHED=false;startWizard(false)};
+  SCRIPTS={};SHOTS={};CUR_MONTH=0;SEL_WEEK=null;IS_EXAMPLE=false;WZ_DONE=false;$("desc").value="";$("aiFillStatus").textContent="";$("aiStatus").textContent="";DAYS_TOUCHED=false;startWizard(false)};
 if(WZ_DONE)showWizard(false);else startWizard(false);
 
 (async()=>{try{SAMPLE=window.claude?await claude.use("sample"):null}catch(e){SAMPLE=null}SAMPLE_CHECKED=true;$("aiBox").hidden=!SAMPLE;renderMonth();if(!$("wizard").hidden&&WZ.i===0)renderStep()})();
