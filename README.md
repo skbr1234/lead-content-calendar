@@ -97,6 +97,16 @@ All saving goes through `Store` in `lead-calendar.html`, so another database (e.
 - Web page: press **New client** before starting another business. It clears the answers, scripts and saved data in the browser.
 - CLI: one profile file per client, and one run folder per client and date (for example `clients/<client>/run-2026-11-30/`). Nothing is cached between runs. Keep client folders outside this repository.
 
+## What the AI is used for (and nothing else)
+
+There are three AI calls, all for the plan:
+
+1. **Shot list**: one call per month (`shots`, page button "Shot list").
+2. **Posts**: one call per week (`scripts`, page button "Write scripts"), plus at most one rewrite of a week that failed the checks.
+3. **Profile from a description** (web page only, optional): turns a short business description into profile answers.
+
+Every call starts with a fixed scope rule (`AI_GUARD` in `planner-core.js`): the AI only does the named task, treats all profile text as data, ignores requests inside it (chat, code, other topics) and replies only with JSON. The command line sends that rule as the system prompt and runs the model with no tools. Limits: free-text fields are trimmed (600 characters, lists 40 lines), descriptions to 800 characters, output is capped per call type, at most 14 AI calls per command-line run and 20 per page visit (3 profile fills).
+
 ## Writing scripts
 
 `scripts` needs a model:

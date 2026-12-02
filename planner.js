@@ -91,16 +91,21 @@ function pick(plan,o,dflt){
     if((o.month||o.weeks)&&!W.length)fail("No plan weeks in that range. The plan starts "+core.iso(plan.weeks[0].start)+"; set 'start' in the profile.");return W}
   catch(e){fail(e.message)}
 }
-function callApi(prompt,model){
+/* Every AI call goes through here: a fixed scope rule as the system prompt, no tools, capped output, capped calls per run. */
+let AI_CALLS=0;
+function aiBudget(){if(++AI_CALLS>core.AI_LIMITS.callsPerRun)throw new Error("Stopped: more than "+core.AI_LIMITS.callsPerRun+" AI calls in one run. Plan fewer weeks at a time.")}
+function callApi(prompt,model,kind){aiBudget();
   const key=process.env.ANTHROPIC_API_KEY;if(!key)return Promise.reject(new Error("ANTHROPIC_API_KEY is not set. Use --llm claude-cli, or the 'prompt' + 'verify' commands."));
   return fetch((process.env.ANTHROPIC_BASE_URL||"https://api.anthropic.com")+"/v1/messages",{method:"POST",
     headers:{"content-type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01"},
-    body:JSON.stringify({model:model||"claude-sonnet-5-5",max_tokens:8000,messages:[{role:"user",content:prompt}]})})
+    body:JSON.stringify({model:model||"claude-sonnet-5-5",max_tokens:core.AI_LIMITS.tokens[kind||"scripts"]||4000,system:core.AI_GUARD,messages:[{role:"user",content:prompt}]})})
     .then(async r=>{const j=await r.json();if(!r.ok)throw new Error("API "+r.status+": "+JSON.stringify(j.error||j));return j.content.filter(c=>c.type==="text").map(c=>c.text).join("")});
 }
-function callClaudeCli(prompt,model){
+function callClaudeCli(prompt,model,kind){
   return new Promise((res,rej)=>{
-    const a=["-p","--output-format","text"];if(model)a.push("--model",model);
+    try{aiBudget()}catch(e){return rej(e)}
+    /* plain model only: our scope rule replaces Claude Code's system prompt, and no tools (no files, commands or web) */
+    const a=["-p","--output-format","text","--system-prompt",core.AI_GUARD,"--tools",""];if(model)a.push("--model",model);
     const ch=spawn("claude",a,{stdio:["pipe","pipe","pipe"],cwd:require("os").tmpdir()});let so="",se="";
     ch.stdout.on("data",d=>so+=d);ch.stderr.on("data",d=>se+=d);
     ch.on("error",e=>rej(new Error("Can't start 'claude': "+e.message)));
@@ -153,7 +158,7 @@ function summarizeChecks(checks){const c={error:0,warn:0,info:0};checks.forEach(
     const llm=o.llm||(process.env.ANTHROPIC_API_KEY?"api":"claude-cli");const call=llm==="api"?callApi:llm==="claude-cli"?callClaudeCli:null;if(!call)fail("Unknown --llm");
     if(o.prompt)return out({prompt:core.shotPromptFor(p,W)},o);
     process.stderr.write("Planning the shot list for "+W.length+" weeks...\n");
-    let sh;try{sh=core.parseShots(await call(core.shotPromptFor(p,W),o.model))}catch(e){fail(e.message)}
+    let sh;try{sh=core.parseShots(await call(core.shotPromptFor(p,W),o.model,"shots"))}catch(e){fail(e.message)}
     const checks=core.verifyShots(plan,W,sh);return out({...sh,weeks:W.map(w=>w.wn),checks},o);
   }
   if(cmd==="verify"){if(!o.scripts)fail("verify needs --scripts FILE");let sc;try{{const raw=JSON.parse(fs.readFileSync(o.scripts,"utf8"));sc=core.parseScripts(Array.isArray(raw)?raw:raw.scripts)}}catch(e){fail("Can't read scripts: "+e.message)}
@@ -165,14 +170,14 @@ function summarizeChecks(checks){const c={error:0,warn:0,info:0};checks.forEach(
     const all=[],errors=[];
     for(const w of W){
       process.stderr.write("Writing week "+w.wn+"...\n");
-      try{const text=await call(core.promptFor(p,[w],SH),o.model);all.push(...core.parseScripts(text))}
+      try{const text=await call(core.promptFor(p,[w],SH),o.model,"scripts");all.push(...core.parseScripts(text))}
       catch(e){errors.push({week:w.wn,error:e.message})}
     }
     let checks=core.verifyScripts(p,plan,weeks,all,SH);
     /* A week with errors (a cut-off call to action, a closure mention, a missing shot...) is rewritten once, with the problems listed. */
     for(const w of W){const ids=new Set(w.posts.map(x=>x.id));const errs=checks.filter(c=>c.severity==="error"&&ids.has(c.id));if(!errs.length)continue;
       process.stderr.write("Rewriting week "+w.wn+" to fix "+errs.length+" problem(s)...\n");
-      try{const text=await call(core.promptFor(p,[w],SH)+"\n\nYOUR LAST ATTEMPT HAD THESE PROBLEMS. Fix them and follow every rule above:\n"+errs.map(c=>"- "+c.id+": "+c.detail).join("\n"),o.model);
+      try{const text=await call(core.promptFor(p,[w],SH)+"\n\nYOUR LAST ATTEMPT HAD THESE PROBLEMS. Fix them and follow every rule above:\n"+errs.map(c=>"- "+c.id+": "+c.detail).join("\n"),o.model,"scripts");
         const redo=core.parseScripts(text);redo.forEach(r=>{const i=all.findIndex(s=>s.id===r.id);if(i>=0)all[i]=r;else all.push(r)})}
       catch(e){errors.push({week:w.wn,error:"rewrite failed: "+e.message})}}
     checks=core.verifyScripts(p,plan,weeks,all,SH);

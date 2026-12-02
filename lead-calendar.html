@@ -188,7 +188,7 @@ details.en .script{margin-top:4px;border-style:dashed}
       <form id="f" autocomplete="off">
         <div class="quick" id="aiBox" hidden>
           <label>Describe your business in a sentence or two
-            <textarea id="desc" rows="3" placeholder="e.g. We run a pizzeria in Hamburg-Altona, dine-in and delivery, most orders are families and office lunches."></textarea></label>
+            <textarea id="desc" rows="3" maxlength="800" placeholder="e.g. We run a pizzeria in Hamburg-Altona, dine-in and delivery, most orders are families and office lunches."></textarea></label>
           <div class="btns"><button type="button" class="primary" id="aiFill">Fill everything in for me</button></div>
           <p class="status" id="aiFillStatus"></p>
         </div>
@@ -430,6 +430,12 @@ function setSaveNote(t){const n=document.getElementById("saveNote");if(n)n.textC
 
 
 let SHOTS={};
+/* All AI calls on this page go through ai()/aiJson(): the prompts carry the fixed scope rule (planner-core.js AI_GUARD),
+   and one page visit may make at most AI_MAX calls, so nothing runs up tokens by accident. */
+const AI_MAX=20,FILL_MAX=3;let AI_USED=0,FILL_USED=0;
+function aiCount(){if(++AI_USED>AI_MAX)throw {code:"limit",message:"AI limit for this visit reached ("+AI_MAX+" calls). Reload the page to continue."}}
+async function ai(prompt,opts){aiCount();return SAMPLE(prompt,opts)}
+async function aiJson(prompt,opts){aiCount();return SAMPLE.json(prompt,opts)}
 let P=null, SCRIPTS={}, IS_EXAMPLE=true, CUR_MONTH=0, PLAN=null, SEL_WEEK=null, WZ_DONE=false;
 
 
@@ -560,7 +566,7 @@ function renderShots(m){
 }
 async function writeShots(){
   if(!SAMPLE)return;const m=PLAN.months[CUR_MONTH];const st=$("aiStatus");st.classList.remove("err");st.textContent="Planning the shot list for the month…";
-  try{const {text}=await SAMPLE(window.PlannerCore.shotPromptFor(P,m.weeks));SHOTS[m.mk]=window.PlannerCore.parseShots(text);save();renderMonth();st.textContent="Shot list ready. Now write the scripts: they will use only these shots."}
+  try{const {text}=await ai(window.PlannerCore.shotPromptFor(P,m.weeks));SHOTS[m.mk]=window.PlannerCore.parseShots(text);save();renderMonth();st.textContent="Shot list ready. Now write the scripts: they will use only these shots."}
   catch(e){st.classList.add("err");st.textContent="Couldn't make the shot list: "+((e&&e.message)||"unknown error")}
 }
 function renderPost(x){
@@ -603,7 +609,7 @@ async function writeWeeks(weeks){
     for(let i=0;i<weeks.length;i++){
       const w=weeks[i];
       st.textContent="Writing week "+w.wn+" ("+(i+1)+" of "+weeks.length+")… Claude thinks first, this can take up to a minute.";
-      const {text}=await SAMPLE(promptFor([w]),{signal:ctl.signal});
+      const {text}=await ai(promptFor([w]),{signal:ctl.signal});
       const out=parseScripts(text);
       out.forEach(o=>{const x=w.posts.find(pp=>pp.id===o.id);if(x)SCRIPTS[o.id]={...o,sig:sigOf(x)}});
       const chk=verifyScripts(P,PLAN,[+w.wn],out);LAST_CHECKS.push(...chk.filter(c=>c.severity!=="info"));
@@ -709,7 +715,7 @@ function renderStep(){
   const nb=el("button","primary",WZ.i===STEPS.length-1?"Show my plan":"Next");nb.type="submit";nb.id="wzNext";right.append(nb);nav.append(right);card.append(nav);
   if(WZ.i===0&&SAMPLE){
     const alt=el("details","wz-alt");alt.append(el("summary",null,"Or describe the business and let Claude answer for you"));
-    const t=el("textarea");t.id="wz-desc";t.rows=3;t.placeholder="e.g. We run a burger delivery in Offenbach, open until late, mostly students and families order.";
+    const t=el("textarea");t.id="wz-desc";t.rows=3;t.maxLength=800;t.placeholder="e.g. We run a burger delivery in Offenbach, open until late, mostly students and families order.";
     const b=el("button","primary","Answer the questions for me");b.type="button";const stt=el("p","status");
     b.onclick=async()=>{b.disabled=true;const ok=await fillFromDescription(t.value,stt);b.disabled=false;if(ok){WZ.d={...P};WZ.i=1;renderStep();$("wzCount").textContent+=" · Claude's answers, check each one"}};
     alt.append(t,b,stt);card.append(alt);
@@ -775,12 +781,10 @@ async function fillFromDescription(descIn,st){
   const desc=String(descIn||"").trim();st.classList.remove("err");
   if(desc.length<15){st.textContent="Write a sentence or two first: what you sell, where, and to whom.";return false}
   st.textContent="Thinking… this takes 10 to 40 seconds.";
-  const prompt=["Fill in a marketing profile for this business. Be realistic and specific to it. If something isn't stated, make a sensible typical guess for this kind of business.",
-    "Business description: "+desc,"",
-    "Return only a JSON object with these keys:",
-    '{"type": one of food|retail|clinic|trades|design|coach|agency|it|other, "name": string (from the description, or "" if none), "what": one line in customer words, "audience": "b2c"|"b2b", "scope": "local"|"regional"|"national", "location": string, "ticket": typical sale as a number, "currency": 3-letter code, "freq": "weekly"|"monthly"|"yearly"|"once", "cycle": "same"|"days"|"weeks"|"months"|"quarters", "ideal": one sentence on the ideal customer, their problem and what they search for, "offer": one small risk-free first-step offer, "lead": what counts as a lead, "keyword": one short uppercase word for comment-to-DM, "questions": array of 8 real questions customers ask this kind of business, "peaks": array of busy month numbers 1-12, "lows": array of quiet month numbers 1-12, "events": array of up to 4 strings formatted "MM-DD Name" for dates that matter to this business, "channels": array of 2-4 from instagram|tiktok|facebook|linkedin|gbp|youtube|pinterest|whatsapp chosen for bringing customers (not likes), "capacity": realistic posts per week for a small team, "language": language the posts should be written in}'].join("\n");
+  if(++FILL_USED>FILL_MAX){st.textContent="You can let Claude fill the answers "+FILL_MAX+" times per visit. Fill in the rest by hand.";return false}
+  const prompt=window.PlannerCore.profilePromptFor(desc,'{"type": one of food|retail|clinic|trades|design|coach|agency|it|other, "name": string (from the description, or "" if none), "what": one line in customer words, "audience": "b2c"|"b2b", "scope": "local"|"regional"|"national", "location": string, "ticket": typical sale as a number, "currency": 3-letter code, "freq": "weekly"|"monthly"|"yearly"|"once", "cycle": "same"|"days"|"weeks"|"months"|"quarters", "ideal": one sentence on the ideal customer, their problem and what they search for, "offer": one small risk-free first-step offer, "lead": what counts as a lead, "keyword": one short uppercase word for comment-to-DM, "questions": array of 8 real questions customers ask this kind of business, "peaks": array of busy month numbers 1-12, "lows": array of quiet month numbers 1-12, "events": array of up to 4 strings formatted "MM-DD Name" for dates that matter to this business, "channels": array of 2-4 from instagram|tiktok|facebook|linkedin|gbp|youtube|pinterest|whatsapp chosen for bringing customers (not likes), "capacity": realistic posts per week for a small team, "language": language the posts should be written in}');
   try{
-    const o=await SAMPLE.json(prompt,{});
+    const o=await aiJson(prompt,{});
     const p=readForm();const pick=(v,opts,def)=>opts.includes(v)?v:def;
     p.type=pick(o.type,Object.keys(TYPE_DEFAULTS),"other");
     ["name","what","location","ideal","offer","lead","language"].forEach(k=>{if(typeof o[k]==="string"&&o[k].trim())p[k]=o[k].trim()});
