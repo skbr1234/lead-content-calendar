@@ -64,6 +64,30 @@ node planner.js report  --profile client.json --month 2026-12 --shots shots.json
 
 The shot list is grouped by location, marks seasonal and reusable shots and lists the props to bring. Scripts may only use shots from the list (checked by `verify`).
 
+## Any type of business (not only food)
+
+Tested on a burger shop (BUNS 069) and an architecture office (B2B and private clients). Profile fields that make the plan fit the business:
+
+- `type`: `professional` for architects, engineers, lawyers, tax advisers (B2B, formal address, consultation as the call to action).
+- `offer: "none"`: the business confirmed it has no entry offer. Posts then ask for the call to action only, and "offer" posts become "Next step" posts (what happens in the first conversation, when to call, what to prepare).
+- `offerShare` (0 to 1) and `offerFor` (target groups): name the offer only in some posts, or only for some groups (e.g. a brochure for developers only).
+- `services`: topics rotate through the services when there are few real customer questions.
+- `audiences`: target groups, most important first (weights n, n-1, …). `"Label | https://own-site/page"` sends that group's posts to its own landing page. Each post says who it is for.
+- `projects` (`"Name | place, year | key facts | picture"`) and `reviews` (`"Name: quote"`): the only projects and reviews posts may show. Proof posts alternate between them.
+- `rules`: extra content rules (e.g. professional advertising rules). They go into every prompt, and `verify` flags superlatives, guarantees and price claims.
+- `formal`: German "Sie" (default for B2B and professional). `verify` flags "du".
+- `media: "archive"`: no filming visit. The `shots` command makes a material list instead (files to ask the business for, grouped by project, plus graphics to make).
+- `videoStyle`: `voiceover` (default, e.g. a generated voice, nobody on camera), `text` (on-screen text and music only) or `presenter`.
+- `formats`: default is videos and carousels only (2 to 1). Add `"Text post"` or `"Photo post"` to allow them.
+- `postDays`: weekdays for lead posts (e.g. Mon to Fri for B2B). Not closures: holiday posts still go out on the day.
+- `goal`: shown at the top of the report.
+
+## Channels and links
+
+Every post goes to every chosen channel that supports its format (videos: LinkedIn, Instagram, YouTube Shorts, Facebook, TikTok; carousels: LinkedIn, Instagram, Facebook; Google profile gets one post a week plus holiday posts). Each channel gets its own tracked link (`utm_source` = channel). The AI writes `{LINK}` in the caption; the tool fills in the link per channel. Instagram, TikTok and YouTube say "Link in Bio" / "Link im Kanal" and the link goes in the profile. Google profile posts lose their hashtags. The CSV has one row per post and channel, ready for a scheduling tool.
+
+Two holiday posts on days next to each other (Christmas Eve and Christmas Day) become one post for B2B businesses, and for any business when both are greetings on closed days. The free slot goes to a lead post.
+
 ## Unknowns and English
 
 - `unconfirmed`: list the profile fields the business hasn't confirmed (e.g. `["offer", "ideal"]`). The tool never states them as fact: the offer becomes `[offer: needs client input]`, and the report lists every open item under "Needs client input".
