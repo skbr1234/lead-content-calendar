@@ -81,12 +81,14 @@ Tested on a burger shop (BUNS 069) and an architecture office (B2B and private c
 - `formats`: default is videos and carousels only (2 to 1). Add `"Text post"` or `"Photo post"` to allow them.
 - `postDays`: weekdays for lead posts (e.g. Mon to Fri for B2B). Not closures: holiday posts still go out on the day.
 - `goal`: shown at the top of the report.
+- `assets` (`"what | where"`): files the business already has (e.g. website photos, a brochure PDF). The material list uses them first and asks the business only for what is missing, saying what and why.
+- `offerLink`: posts that name the offer link straight to this page (e.g. a page that opens the brochure form), with the usual UTM tags.
 
 ## Channels and links
 
 Every post goes to every chosen channel that supports its format (videos: LinkedIn, Instagram, YouTube Shorts, Facebook, TikTok; carousels: LinkedIn, Instagram, Facebook; Google profile gets one post a week plus holiday posts). Each channel gets its own tracked link (`utm_source` = channel). The AI writes `{LINK}` in the caption; the tool fills in the link per channel. Instagram, TikTok and YouTube say "Link in Bio" / "Link im Kanal" and the link goes in the profile. Google profile posts lose their hashtags. The CSV has one row per post and channel, ready for a scheduling tool.
 
-Two holiday posts on days next to each other (Christmas Eve and Christmas Day) become one post for B2B businesses, and for any business when both are greetings on closed days. The free slot goes to a lead post.
+For B2B businesses only, holiday posts on days next to each other (Christmas Eve and Christmas Day) become one post and the free slot goes to a lead post. Restaurants and other consumer businesses keep every holiday post.
 
 ## Unknowns and English
 

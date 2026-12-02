@@ -89,7 +89,7 @@ const TYPE_DEFAULTS={
   other:{}
 };
 const PRESET_TYPE={food:"food",it:"it",interior:"design",clinic:"clinic",trades:"trades"};
-const FIELDS=["type","name","what","audience","scope","location","ticket","currency","freq","cycle","ideal","offer","lead","dest","prefix","keyword","questions","facts","events","capacity","start","language","country","closedDays","closedDates","mode","unconfirmed","postTime","utmTag","cta","carouselShare","services","audiences","rules","media","videoStyle","formal","formats","postDays","projects","reviews","offerShare","offerFor","linkedinProfile","goal"];
+const FIELDS=["type","name","what","audience","scope","location","ticket","currency","freq","cycle","ideal","offer","lead","dest","prefix","keyword","questions","facts","events","capacity","start","language","country","closedDays","closedDates","mode","unconfirmed","postTime","utmTag","cta","carouselShare","services","audiences","rules","media","videoStyle","formal","formats","postDays","projects","reviews","offerShare","offerFor","offerLink","assets","linkedinProfile","goal"];
 
 function nextMonday(){const d=new Date();d.setHours(0,0,0,0);const add=(8-d.getDay())%7||7;d.setDate(d.getDate()+add);return iso(d)}
 function iso(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
@@ -333,10 +333,9 @@ function buildPlan(p){
     let dropped=[];
     if(mode==="both"){
       wkDays=wkDays.filter(x=>!x.quiet);
-      /* Two greeting-only posts (closed days, no offer) on days next to each other say the same thing twice, and so do two
-         holiday posts in a row for a B2B business (Christmas Eve and Christmas Day): keep the more important one
-         (the earlier on a tie) and give the slot back to a lead post. */
-      {const g=wkDays.filter(x=>x.greeting||b2b).sort((a,b)=>a.postDate-b.postDate);const gone=new Set();
+      /* B2B only (K, 2026-12-02): holiday posts on days next to each other (Christmas Eve and Christmas Day) become one,
+         and the free slot goes to a lead post. Consumer businesses such as restaurants keep every holiday post. */
+      {const g=wkDays.filter(x=>b2b).sort((a,b)=>a.postDate-b.postDate);const gone=new Set();
         /* days in a row form one cluster; the cluster keeps its single most important day (the earliest on a tie) */
         const clusters=[];g.forEach(x=>{const last=clusters[clusters.length-1];if(last&&Math.round((x.postDate-last[last.length-1].postDate)/864e5)<=1)last.push(x);else clusters.push([x])});
         clusters.forEach(cl=>{const keep=cl.slice().sort((a,b)=>b.imp-a.imp||a.postDate-b.postDate)[0];
@@ -404,7 +403,9 @@ function buildPlan(p){
       let withOffer=offerOk;if(withOffer&&t!=="offer"&&offerShareOf(p)<1){offerCredit+=offerShareOf(p);if(offerCredit>=1-1e-9)offerCredit-=1;else withOffer=false}
       const cta=(withOffer?ctaLine(p,L):mainCta(p))+(useKey?" · or comment “"+String(p.keyword).toUpperCase()+"”":"");
       const pid="W"+wn+"-"+(j+1);const date=gDate(j,types.length);
-      return{id:pid,type:t,format:"",primary:"",also:[],topic,hook,cta,code:null,date,speakTo,service,project,review,dest:audienceDest(p,speakTo)};
+      /* posts that name the offer link straight to it (offerLink, e.g. a page that opens the brochure form) */
+      const dest=withOffer&&String(p.offerLink||"").trim()?String(p.offerLink).trim():audienceDest(p,speakTo);
+      return{id:pid,type:t,format:"",primary:"",also:[],topic,hook,cta,code:null,date,speakTo,service,project,review,dest,withOffer};
     });
     wkDays.forEach(x=>{
       const j=posts.length;const pid="W"+wn+"-"+(j+1);
@@ -561,7 +562,7 @@ function flags(plan,p){
   const f=[];
   {const dr=plan.weeks.flatMap(w=>w.dropped||[]);const g=dr.filter(x=>x.why),o=dr.filter(x=>!x.why);
     if(o.length)f.push("Left out to stay within "+plan.n+" posts a week: "+o.map(x=>x.name+" ("+fmtDay(parseISO(x.date))+")").join(", ")+".");
-    if(g.length)f.push("Only one post when two holidays are back to back (always for B2B, else when both are greetings), so the free slot goes to a lead post. Left out: "+g.map(x=>x.name+" ("+fmtDay(parseISO(x.date))+")").join(", ")+".")}
+    if(g.length)f.push("B2B: only one post when holidays are back to back, so the free slot goes to a lead post. Left out: "+g.map(x=>x.name+" ("+fmtDay(parseISO(x.date))+")").join(", ")+".")}
   if(plan.noPromo&&plan.noPromo.length)f.push("No ads or promo posts on these somber days: "+plan.noPromo.map(x=>x.name+" ("+fmtDay(x.date)+")").join(", ")+". Pause paid ads and scheduled offer posts that day.");
   if(plan.mode!=="growth"){const dp=plan.totals.day||0;
     f.push(plan.mode==="days"?dp+" important-day posts in the year. Days-only mode leaves quiet weeks empty; most businesses need the growth plan too.":dp+" important-day posts replace growth posts in their weeks, so you post the same number per week.");
@@ -607,7 +608,7 @@ const AI_LIMITS={callsPerRun:14,fieldChars:600,listLines:40,lineChars:200,descCh
 /* trims every free-text field before it goes to the AI, so a pasted essay can't run up tokens */
 function limitProfile(p){const o={...p};const L=AI_LIMITS;
   Object.keys(o).forEach(k=>{const v=o[k];
-    if(["projects","reviews","services","audiences"].includes(k)){const lines=listOf(v).map(x=>x.slice(0,2*L.lineChars)).slice(0,20);o[k]=lines.join("\n")}
+    if(["projects","reviews","services","audiences","assets"].includes(k)){const lines=listOf(v).map(x=>x.slice(0,2*L.lineChars)).slice(0,L.listLines);o[k]=lines.join("\n")}
     else if(["questions","facts","events"].includes(k)){const lines=(Array.isArray(v)?v:String(v||"").split("\n")).map(x=>String(x).trim().slice(0,L.lineChars)).filter(Boolean).slice(0,L.listLines);o[k]=lines.join("\n")}
     else if(typeof v==="string"&&v.length>L.fieldChars)o[k]=v.slice(0,L.fieldChars)});
   return o}
@@ -691,8 +692,10 @@ function shotPromptFor(p,weeks){
 "","BUSINESS","Name: "+p.name,"Sells: "+p.what,"Area: "+(p.location||p.scope),
 "","CONFIRMED FACTS",(p.facts||"").trim()||"(none given)",
 ...(projectList(p).length?["","REAL PROJECTS (ask only for material of these; the last part of a line may be a picture or page the material can be taken from)",projectList(p).join("\n")]:[]),
+...(listOf(p.assets).length?["","FILES WE ALREADY HAVE (from the business's website: what | where). Use these first.",listOf(p.assets).join("\n")]:[]),
 "","RULES",
 "- Make one material list that covers every post below. Prefer items several posts can reuse.",
+"- Use FILES WE ALREADY HAVE wherever they fit: set source 'have' and put the file's address in props. Graphics the team makes: source 'make'. Only when a post truly needs something that is not in that list, set source 'ask' and say in props, in plain words, exactly what to send and why (for example 'one photo of a finished office-to-flat conversion, because the post is about that and the website has none'). Keep 'ask' items to the minimum; rather change the picture idea to one we have.",
 "- Group items by source: one group per project (use the project's name), then 'Office and team', then 'Graphics to make'. Say for each item exactly which file to ask the business for (for example 'ground floor plan as PDF', 'photo of the finished front, landscape').",
 "- Kinds: photo, plan, render, video (an existing short clip, give seconds), graphic (made by the team; say what it shows and its text).",
 "- Only use projects and places from REAL PROJECTS and CONFIRMED FACTS. Anything else goes in [brackets] as 'needs client input'.",
@@ -710,7 +713,7 @@ function shotPromptFor(p,weeks){
 ...common];
   return guarded(archive?"plan the picture material for one month":"plan the filming list for one month",[...head,
 "","POSTS THIS MONTH",JSON.stringify(briefs,null,1),"",
-'Return only JSON: {"shots": [{"id": "S01", "location": string ('+(archive?'the source group':'where it is filmed')+'), "kind": "video"|"photo"'+(archive?'|"plan"|"render"|"graphic"':'')+', "seconds": number or null, "what": string, "props": string ('+(archive?'the file to ask for, or for a graphic its text':'props to bring')+'), "seasonal": boolean, "reusable": boolean, "posts": [post ids]}], "kit": ['+(archive?'files to ask the business for':'things to bring')+']}. No text before or after the JSON.'
+'Return only JSON: {"shots": [{"id": "S01", "location": string ('+(archive?'the source group':'where it is filmed')+'), "kind": "video"|"photo"'+(archive?'|"plan"|"render"|"graphic"':'')+', "seconds": number or null, "what": string, "props": string ('+(archive?'the file to ask for, or for a graphic its text':'props to bring')+'), "seasonal": boolean, "reusable": boolean, "posts": [post ids]'+(archive?', "source": "have"|"make"|"ask"':'')+'}], "kit": ['+(archive?'only the files to ask the business for (empty if none)':'things to bring')+']}. No text before or after the JSON.'
   ].join("\n"));
 }
 function parseShots(text){
@@ -719,7 +722,7 @@ function parseShots(text){
   if(a<0||b<a)throw new Error("No JSON object in the model's answer");
   const o=JSON.parse(t.slice(a,b+1));if(!Array.isArray(o.shots))throw new Error("No shots list in the answer");
   o.shots=o.shots.map((x,i)=>({id:String(x.id||("S"+String(i+1).padStart(2,"0"))),location:String(x.location||""),kind:["photo","plan","render","graphic","video"].includes(x.kind)?x.kind:"video",seconds:x.seconds||null,
-    what:String(x.what||""),what_en:x.what_en?String(x.what_en):undefined,props:String(x.props||""),seasonal:!!x.seasonal,reusable:x.reusable!==false,posts:Array.isArray(x.posts)?x.posts.map(String):[]}));
+    what:String(x.what||""),what_en:x.what_en?String(x.what_en):undefined,props:String(x.props||""),seasonal:!!x.seasonal,reusable:x.reusable!==false,source:["have","make","ask"].includes(x.source)?x.source:undefined,posts:Array.isArray(x.posts)?x.posts.map(String):[]}));
   return o;
 }
 function verifyShots(plan,weeks,shots){
@@ -920,16 +923,18 @@ function clientMarkdown(p,plan,weeks,scripts,shots){
     })});
   if(shots&&shots.shots){
     const when=iso(first);const dates=Object.fromEntries(posts.map(x=>[x.id,fmtDay(parseISO(x.date))]));
-    if(mediaMode(p)==="archive"){L.push("## Pictures we need from you");L.push("");L.push("Please send these files before "+wd(when)+". Items marked reusable will be used again in later months.");L.push("")}
+    if(mediaMode(p)==="archive"){const ask=shots.shots.filter(x=>x.source==="ask");L.push("## Pictures");L.push("");
+      L.push("We use the photos, plans and brochure from your website, plus graphics we make."+(ask.length?" We only need these from you, before "+wd(when)+":":" We need nothing else from you."));L.push("");
+      ask.forEach(x=>L.push("- "+clean(x.props||x.what)));if(ask.length)L.push("")}
     else{L.push("## Filming: one visit for the whole month");L.push("");
     L.push("We film everything for the month in one visit"+(first>new Date()?", before "+wd(when):", as early as possible")+". Shots marked reusable can be used again in later months.");L.push("")}
-    const locs=[];shots.shots.forEach(x=>{if(!locs.includes(x.location))locs.push(x.location)});
+    const locs=[];if(mediaMode(p)!=="archive")shots.shots.forEach(x=>{if(!locs.includes(x.location))locs.push(x.location)});
     locs.forEach(loc=>{L.push("### "+loc);L.push("");
       const shotTxt=t=>clean(String(t||"").replace(/\b(as|like) S\d{2}\b/g,"as the shot above").replace(/\buse S\d{2}\b/gi,"use the counter shot instead").replace(/\bS\d{2}\b/g,"the shot above").replace(/\bW\d{2}-\d\b/g,id=>dates[id]||"a post"));
       shots.shots.filter(x=>x.location===loc).forEach(x=>L.push("- "+(x.kind[0].toUpperCase()+x.kind.slice(1))+(x.reusable?" (reusable)":"")+": "+shotTxt(x.what)+(x.props?" Props: "+shotTxt(x.props):"")+" *For "+x.posts.map(id=>dates[id]).filter(Boolean).join(", ")+".*"));
       L.push("")});
     const kit=(shots.kit||[]).filter(k=>!/\bW\d{2}-\d|client input/i.test(k));
-    if(kit.length){L.push((mediaMode(p)==="archive"?"**Files:** ":"**To bring:** ")+kit.join(", "));L.push("")}
+    if(kit.length&&mediaMode(p)!=="archive"){L.push("**To bring:** "+kit.join(", "));L.push("")}
   }
   return L.join("\n")+"\n";
 }
@@ -946,11 +951,11 @@ function reportMarkdown(p,plan,weeks,scripts,checks,shots){
   L.push("| Post | Publish on | "+(plan.mode==="growth"?"Type":"Day")+" | Kind | Format |");L.push("|---|---|---|---|---|");
   posts.forEach(x=>L.push("| "+x.id+" | "+wd(x.date)+" "+postTime(p).replace(/(\d\d)(\d\d)/,"$1:$2")+" | "+(x.day?(x.day.label||x.day.name):typeLabel(x.type,p))+" | "+(x.day?(x.day.quiet?"quiet":x.day.greeting?"greeting, no offer":"offer"):"lead post")+" | "+x.format+" |"));
   if(shots&&shots.shots){
-    L.push("");L.push(mediaMode(p)==="archive"?"## Material list: ask the business for these files before "+wd(iso(first)):"## Shot list: film everything in one visit before "+wd(iso(first))+" (in the month before)");L.push("");
+    L.push("");L.push(mediaMode(p)==="archive"?"## Material list for "+wd(iso(first))+" onwards ("+shots.shots.filter(x=>x.source==="have").length+" files we have, "+shots.shots.filter(x=>x.source==="make").length+" graphics to make, "+shots.shots.filter(x=>x.source==="ask").length+" to ask the business for)":"## Shot list: film everything in one visit before "+wd(iso(first))+" (in the month before)");L.push("");
     {const today=new Date();today.setHours(0,0,0,0);if(first<today&&mediaMode(p)!=="archive"){L.push("> **Warning: the filming date has passed.** This month's posts start "+wd(iso(first))+", so there is no time for one visit before the month. Film as early as possible and post the first weeks late, or plan next month instead.");L.push("")}}
     const locs=[];shots.shots.forEach(x=>{if(!locs.includes(x.location))locs.push(x.location)});
     locs.forEach(loc=>{L.push("### "+loc);L.push("");
-      shots.shots.filter(x=>x.location===loc).forEach(x=>L.push("- **"+x.id+"** "+(x.kind==="video"?"video"+(x.seconds?" "+x.seconds+" s":""):x.kind)+(x.seasonal?" · seasonal":"")+(x.reusable?" · reusable":"")+": "+x.what+""+(x.props?"  \n  Props: "+x.props:"")+"  \n  For: "+x.posts.join(", ")));
+      shots.shots.filter(x=>x.location===loc).forEach(x=>L.push("- **"+x.id+"** "+(x.kind==="video"?"video"+(x.seconds?" "+x.seconds+" s":""):x.kind)+(x.seasonal?" · seasonal":"")+(x.reusable?" · reusable":"")+(x.source?" · "+({have:"we have it",make:"team makes it",ask:"ASK THE BUSINESS"}[x.source]):"")+": "+x.what+""+(x.props?"  \n  Props: "+x.props:"")+"  \n  For: "+x.posts.join(", ")));
       L.push("")});
     if(shots.kit&&shots.kit.length){L.push((mediaMode(p)==="archive"?"**Ask for:** ":"**Bring:** ")+shots.kit.join(", "));L.push("")}
   }
