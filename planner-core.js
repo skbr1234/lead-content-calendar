@@ -684,6 +684,7 @@ JSON.stringify(briefs,null,1),
 }
 
 /* ---------- monthly shot list: everything filmed in one visit ---------- */
+function noPrices(p){return /(keine|ohne|no|never|nie)\s+(preis|preise|prices?)\b/i.test(String(p.rules||""))}
 function shotPromptFor(p,weeks){
   p=limitProfile(p);
   const briefs=briefsFor(p,weeks).map(b=>({id:b.id,post_on:b.post_on,type:b.type,format:b.format,topic:b.topic,day:b.day,tone:b.tone,project:b.project,service:b.service}));
@@ -717,10 +718,11 @@ function shotPromptFor(p,weeks){
 ...(reviewList(p).length?["","REAL REVIEWS (exact text we already have; show them as text cards, nothing to ask for)",reviewList(p).join("\n")]:[]),
 "","RULES",
 "- Make one shot list that covers every post below. Prefer shots that several posts can reuse.",
+...(String(p.rules||"").trim()?["- RULES FROM THE BUSINESS (they override everything else above, also for cards and signs): "+String(p.rules).trim()]:[]),
 "- Group shots by location (for example: "+(food?"kitchen, counter, outside, delivery, team, flat lay":"workplace, outside, team, products or work up close, documents and screens")+") in the order they should be filmed, so the visit runs smoothly.",
 "- Only use products and places from CONFIRMED FACTS. If a shot needs something not confirmed (a product, a team member, a customer), write it in [brackets] as 'needs client input'.",
 "- Videos: give a length in seconds (3 to 10). Photos: give the framing.",
-"- Carousel photos: plan photo shots for them; one setup can give several slides (for example each step of the work"+(food?", or each burger with its price card":"")+"). Take them in the same visit.",
+"- Carousel photos: plan photo shots for them; one setup can give several slides (for example each step of the work"+(food?", or each dish from the same angle":"")+"). Take them in the same visit.",
 ...common];
   return guarded(archive?"plan the picture material for one month":"plan the filming list for one month",[...head,
 "","POSTS THIS MONTH",JSON.stringify(briefs,null,1),"",
@@ -810,6 +812,7 @@ function verifyScripts(p,plan,weekNums,scripts,shots){
       if(de&&isFormal(p)&&/(^|[^\p{L}])(du|dich|dir|dein|deine|deinen|deinem|deiner|euch|euer|eure)(?=[^\p{L}]|$)/iu.test(cust0))add(x.id,"error","formal","Uses informal 'du'. This business addresses readers formally ('Sie').");
       if(String(p.rules||"").trim()&&/(^|[^\p{L}])(garantiert\w*|garantie\w*|beste[nrs]?|bestens|führend\w*|nr\.? ?1|nummer eins|einzige[nrs]?|günstigste\w*|schnellste\w*|billig\w*|rabatt\w*|guarantee\w*|best|leading|cheapest|fastest|number one)(?=[^\p{L}]|$)/iu.test(cust0.replace(/„[^“]*“|"[^"]*"/g," ").split(/(?<=[.!?\n])/).filter(t=>!/(^|[^\p{L}])(kein\w*|nicht|niemand|no|not|never|nie)(?=[^\p{L}]|$)/iu.test(t)).join(" ")))
         add(x.id,"warn","rules","Superlative, guarantee or price claim: check it against the business's rules ("+String(p.rules).slice(0,60)+"…)")}
+    if(noPrices(p)&&/\d+([.,]\d{1,2})?\s?(€|eur\b|euro\b)|€\s?\d/i.test([s.hook,String(s.script),s.caption,s.cta].join(" ")))add(x.id,"error","price","Shows a price. The business's rules say: no prices in posts");
     if(x.project&&!showYears(p)&&/(^|[^\d])(19|20)\d{2}(?!\d)/.test([s.hook,String(s.script).replace(/\[[^\]]*\]/g," "),s.caption].join(" ").replace(/https?:\/\/\S+/g," ")))add(x.id,"error","project-year","States a project year. Posts leave project years out (profile projectYears).");
     if(wc(s.hook)>12)add(x.id,"warn","hook-length","Hook has "+wc(s.hook)+" words (max 12)");
     if(hooks[s.hook])add(x.id,"warn","duplicate-hook","Same hook as "+hooks[s.hook]);hooks[s.hook]=x.id;
