@@ -1,0 +1,13 @@
+{
+  "name": "lead-content-calendar",
+  "private": true,
+  "description": "Lead content calendar: planner web app with a small server for AI and saved clients",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test/server-test.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0"
+  }
+}

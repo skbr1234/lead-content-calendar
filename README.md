@@ -1,11 +1,32 @@
 # Lead Content Calendar
 
-One engine, two ways to use it:
+One engine, three ways to use it:
 
-- **People:** the web page `lead-calendar.html` (published as an artifact).
+- **Web app with a server** (Vercel or your PC): login with a password, AI script writing through your own Anthropic API key, clients saved in a database. See "Run as a web app" below.
+- **Inside claude.ai:** the same page `lead-calendar.html`, published as an artifact.
 - **Agents and scripts:** the command-line tool `planner.js` (Node 18 or newer, no install needed).
 
-Both load the same `planner-core.js`, so a plan made in the page and a plan made by an agent are identical for the same profile.
+All of them load the same `planner-core.js`, so a plan is identical wherever it is made.
+
+## Run as a web app
+
+The server is small: `api/*.js` are the routes, `lib/*.js` the shared code. Vercel runs them as serverless functions; `server.js` runs the same files on your PC.
+
+| Setting | Needed | What it does |
+|---|---|---|
+| `APP_PASSWORD` | yes | The one password to open the app. Without it nobody can log in. |
+| `ANTHROPIC_API_KEY` | for AI | Your key from console.anthropic.com. Stays on the server, never sent to the browser. |
+| `KV_REST_API_URL` + `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL` + `_TOKEN`) | optional | Upstash Redis for saved clients. Without it, clients stay in the browser. |
+| `AI_MODEL` | optional | Default `claude-opus-5-5`. |
+| `AI_EFFORT` | optional | `low`, `medium` (default) or `high`. |
+| `AI_DAILY_LIMIT` | optional | Most AI calls per day, default 150. |
+| `SESSION_SECRET` | optional | Signs the login cookie. If unset, one is made from the password. |
+
+**On your PC:** `npm install`, copy `.env.example` to `.env` and fill it in, then `node server.js` and open http://localhost:3000. `.env` is never committed.
+
+**On Vercel:** import the repo (framework preset Other, no build command), add the settings above under Settings > Environment Variables, and redeploy. For saved clients, add Upstash from Storage (Marketplace) and connect it to the project: it sets the `KV_REST_API_*` variables. Every push to `main` redeploys.
+
+**Safety:** every API route except login needs the password cookie. AI calls use the fixed scope rule (`AI_GUARD`) as the system prompt, no tools, capped prompt size and a daily call limit. `npm test` runs the server against fake Anthropic and Upstash servers (no key, no cost).
 
 ## Quick start (agents)
 
