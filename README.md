@@ -84,6 +84,7 @@ Tested on a burger shop (BUNS 069) and an architecture office (B2B and private c
 - `postDays`: weekdays for lead posts (e.g. Mon to Fri for B2B). Not closures: holiday posts still go out on the day.
 - `goal`: shown at the top of the report.
 - `assets` (`"what | where"`): files the business already has (e.g. website photos, a brochure PDF). The material list uses them first and asks the business only for what is missing, saying what and why.
+- `keywordReward`: what people get for commenting the `keyword` (e.g. "deinen 25-%-Gutschein per DM, einfach im Laden zeigen"). Posts that ask for the comment must say it; `verify` warns when the caption doesn't.
 - `offerLink`: posts that name the offer link straight to this page (e.g. a page that opens the brochure form), with the usual UTM tags.
 
 ## Channels and links

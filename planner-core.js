@@ -89,7 +89,7 @@ const TYPE_DEFAULTS={
   other:{}
 };
 const PRESET_TYPE={food:"food",it:"it",interior:"design",clinic:"clinic",trades:"trades"};
-const FIELDS=["type","name","what","audience","scope","location","ticket","currency","freq","cycle","ideal","offer","lead","dest","prefix","keyword","questions","facts","events","capacity","start","language","country","closedDays","closedDates","mode","unconfirmed","postTime","utmTag","cta","carouselShare","services","audiences","rules","media","videoStyle","formal","formats","postDays","projects","reviews","offerShare","offerFor","offerLink","assets","linkedinProfile","goal","projectYears"];
+const FIELDS=["type","name","what","audience","scope","location","ticket","currency","freq","cycle","ideal","offer","lead","dest","prefix","keyword","keywordReward","questions","facts","events","capacity","start","language","country","closedDays","closedDates","mode","unconfirmed","postTime","utmTag","cta","carouselShare","services","audiences","rules","media","videoStyle","formal","formats","postDays","projects","reviews","offerShare","offerFor","offerLink","assets","linkedinProfile","goal","projectYears"];
 
 function nextMonday(){const d=new Date();d.setHours(0,0,0,0);const add=(8-d.getDay())%7||7;d.setDate(d.getDate()+add);return iso(d)}
 function iso(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
@@ -401,7 +401,7 @@ function buildPlan(p){
       const useKey=!!String(p.keyword||"").trim()&&j%2===1;
       /* offerShare (0 to 1, default 1): how many posts name the entry offer; the others ask for the main action only */
       let withOffer=offerOk;if(withOffer&&t!=="offer"&&offerShareOf(p)<1){offerCredit+=offerShareOf(p);if(offerCredit>=1-1e-9)offerCredit-=1;else withOffer=false}
-      const cta=(withOffer?ctaLine(p,L):mainCta(p))+(useKey?" · or comment “"+String(p.keyword).toUpperCase()+"”":"");
+      const cta=(withOffer?ctaLine(p,L):mainCta(p))+(useKey?" · or comment “"+String(p.keyword).toUpperCase()+"”"+(String(p.keywordReward||"").trim()?" and we send you: "+String(p.keywordReward).trim():""):"");
       const pid="W"+wn+"-"+(j+1);const date=gDate(j,types.length);
       /* posts that name the offer link straight to it (offerLink, e.g. a page that opens the brochure form) */
       const dest=withOffer&&String(p.offerLink||"").trim()?String(p.offerLink).trim():(project&&projectPage(project))||audienceDest(p,speakTo);
@@ -652,6 +652,7 @@ function promptFor(p,weeks,shots){
 "- Build each post around its topic and event. Use only the facts this post needs, at most two. Do not repeat opening hours, prices, phone number or address in every post.",
 "- One idea per post. "+(isFormal(p)?"Address the reader formally ('Sie' in German, never 'du'; 'vous' in French).":"Speak to the ideal customer as 'you' (informal 'du' in German)."),
 "- The call to action is one complete sentence: never end it on an article or 'your' (wrong: "+(isFormal(p)?"'Vereinbaren Sie Ihren.'; right: 'Vereinbaren Sie Ihre Erstberatung.'":"'bestell dir deinen.'; right: 'bestell dir deinen Lieblingsburger.'")+").",
+...(String(p.keywordReward||"").trim()&&String(p.keyword||"").trim()?["- Whenever a post asks people to comment '"+String(p.keyword).toUpperCase()+"', it must say what they get for it, in the post language: "+String(p.keywordReward).trim()+". Never ask for the comment without that reward."]:[]),
 "- EVERY post ends with a call to action, no exceptions. Use the action from 'cta' once at the end of the script and once at the end of the caption, phrased naturally in the post language, not copied word for word. Keep a comment keyword exactly as written. Do not invent discount codes: tracking is done by a link added automatically.",
 "- Never say whether the business is open or closed on any day, and never mention closing days, holiday hours or 'we're back'. Normal opening hours from CONFIRMED FACTS may be stated for the weekday the post talks about.",
 "- LINKS: each post goes to every channel in 'channels'. In the caption, write {LINK} on its own line where the link goes: the tool puts in the right tracked link for each channel ('Link in Bio' on Instagram). Never write 'Link in Bio' yourself, and never name a platform in the text. In the script and on screen, name the action (book, call), not where the link is.",
@@ -801,6 +802,8 @@ function verifyScripts(p,plan,weekNums,scripts,shots){
     else if(x.day&&x.day.quiet){if(/(rabatt|discount|gratis|free|%|angebot|deal|sale)/i.test(all.replace(/\[[^\]]*\]/g," ")))add(x.id,"warn","quiet-day","Sales language on a quiet day ("+x.day.name+")")}
     else if(x.day&&!new RegExp(escRe(x.day.name.split(/[ /(]/)[0])+"|"+escRe((x.day.en||"").split(/[ /(]/)[0]),"i").test(all))add(x.id,"warn","day-missing","The post doesn't mention "+x.day.name);
     if(needs&&!(x.day&&(x.day.quiet||x.day.greeting))&&!all.includes(needs))add(x.id,"error","cta","Comment keyword '"+needs+"' is missing");
+    if(String(p.keywordReward||"").trim()&&key&&all.includes(key)){const rw=String(p.keywordReward).toLowerCase().match(/[\p{L}]{6,}/gu)||[];
+      if(rw.length&&!rw.some(w=>String(s.caption).toLowerCase().includes(w)))add(x.id,"warn","cta","Asks for the comment '"+key+"' but the caption doesn't say what people get ("+String(p.keywordReward).slice(0,50)+")")}
     if(shots&&shots.shots){const sids=new Set(shots.shots.map(z=>z.id));const notes=(String(s.script).match(/^\s*\[[^\]]*\]/gm)||[]).concat(String(s.script).match(/\[(shot|foto|photo|bild|szene)[^\]]*\]/gi)||[]);
       const refs=(String(s.script).match(/\bS\d{2}\b/g)||[]);
       refs.filter(r=>!sids.has(r)).forEach(r=>add(x.id,"error","shots","Uses shot "+r+", which is not in the shot list"));
