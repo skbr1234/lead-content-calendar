@@ -44,7 +44,7 @@ const DE={
   {id:"advent-2",name:"2. Advent",en:"Second Sunday of Advent",cat:"cultural",when:{weekdayBefore:[12,25,0],off:-14},fit:["food","retail"],imp:1,idea:"Christmas countdown"},
   {id:"advent-3",name:"3. Advent",en:"Third Sunday of Advent",cat:"cultural",when:{weekdayBefore:[12,25,0],off:-7},fit:["food","retail"],imp:1,idea:"Christmas countdown, gift deadline"},
   {id:"advent-4",name:"4. Advent",en:"Fourth Sunday of Advent",cat:"cultural",when:{weekdayBefore:[12,25,0]},fit:["food","retail"],imp:1,idea:"Last weekend before Christmas"},
-  {id:"heiligabend",name:"Heiligabend",en:"Christmas Eve",cat:"cultural",when:{fixed:[12,24]},fit:["all"],imp:3,lead:2,closed:"some",idea:"Shops close around 14:00; opening hours and greetings"},
+  {id:"heiligabend",name:"Heiligabend",en:"Christmas Eve",cat:"cultural",when:{fixed:[12,24]},fit:["all"],imp:3,lead:2,closed:"some",idea:"Christmas greetings, thank customers and partners for the year; for retail: shops close around 14:00"},
   {id:"silvester",name:"Silvester",en:"New Year's Eve",cat:"cultural",when:{fixed:[12,31]},fit:["b2c"],imp:3,lead:2,idea:"Party at home, pre-orders, last chance of the year"},
   // Shopping and business
   {id:"black-friday",name:"Black Friday",en:"Black Friday",cat:"shopping",when:{nth:[11,4,4],off:1},fit:["retail","food","b2c","it"],imp:3,lead:3,idea:"Biggest discount day; Black Week deals"},

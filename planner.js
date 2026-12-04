@@ -50,7 +50,7 @@ Agent workflow: plan -> prompt -> (your model answers each prompt with a JSON ar
 -> save all answers as one JSON array -> verify. Or run 'scripts' to do it in one step.`;
 
 const SCHEMA={
-  name:"Business name",what:"What you sell, one line in customer words",type:"food|retail|clinic|trades|design|coach|agency|it|other",
+  name:"Business name",what:"What you sell, one line in customer words",type:"food|retail|clinic|trades|design|coach|agency|it|professional|other",
   audience:"b2c|b2b",scope:"local|regional|national",location:"Town or region",ticket:"Average sale (number)",currency:"e.g. EUR",
   freq:"How often one customer buys: weekly|monthly|yearly|once",cycle:"Time to decide: same|days|weeks|months|quarters",
   ideal:"Ideal customer: who, what problem, what they search for",offer:"Small risk-free first-step offer",lead:"What counts as a lead",
@@ -67,7 +67,21 @@ const SCHEMA={
   cta:"Main call to action for every post, e.g. \"Come to the shop and order\". Default depends on the type (food: visit and order; consultants: book a call).",
   postTime:"Scheduled publish time, e.g. \"16:00\" (default 16:00 for food, 09:00 otherwise). Goes into utm_content with the date.",
   utmTag:"Optional custom tag added to every tracking link as utm_id, e.g. \"winter-shoot\".",
-  mode:"growth (default) | days (important-day posts only) | both"
+  mode:"growth (default) | days (important-day posts only) | both",
+  offer:"Small risk-free first-step offer. \"none\" = confirmed: no offer, every post asks for the call to action only.",
+  offerShare:"Share of lead posts that name the offer, 0 to 1 (default 1 = all). The rest ask for the call to action only.",
+  services:"The business's services, one per line. Topics rotate through them when there are few customer questions.",
+  audiences:"Target groups, most important first, one per line. Optional own landing page: \"Developers and investors | https://site/b2b\". The first group gets the most posts.",
+  projects:"Real projects that posts may show, one per line: \"Name | place, year | key facts | picture or page\".",
+  reviews:"Real reviews that posts may quote, one per line: \"Name: quote\".",
+  rules:"Extra content rules the business must follow, e.g. professional advertising rules. They override the tool's style rules; verify flags superlatives and guarantees.",
+  formal:"true = formal address (German 'Sie'). Default: true for B2B and professional, else false.",
+  media:"shoot (default: one filming visit a month) | archive (the business sends existing photos, plans, renders; the team makes graphics)",
+  videoStyle:"voiceover (default) | text (on-screen text and music, no voice) | presenter (someone speaks to camera)",
+  formats:"Allowed formats, e.g. [\"Short video\",\"Carousel\"] (default). Add \"Text post\" or \"Photo post\" to allow them.",
+  postDays:"Weekdays to publish lead posts on, e.g. [\"Mon\",\"Tue\",\"Wed\",\"Thu\",\"Fri\"]. Not closures: important-day posts still go out on the day.",
+  linkedinProfile:"Optional: a person's LinkedIn profile that shares each LinkedIn post, e.g. the founder.",
+  goal:"Monthly goal shown in the report, e.g. \"3 booked consultations a month\"."
 };
 
 function args(argv){const o={_:[]};for(let i=0;i<argv.length;i++){const a=argv[i];if(a.startsWith("--")){const k=a.slice(2);const v=argv[i+1]&&!argv[i+1].startsWith("--")?argv[++i]:true;o[k]=v}else o._.push(a)}return o}
@@ -115,13 +129,16 @@ function callClaudeCli(prompt,model,kind){
 }
 function loadShots(o){if(!o.shots)return null;try{return core.parseShots(JSON.parse(fs.readFileSync(o.shots,"utf8")))}catch(e){fail("Can't read shots: "+e.message)}}
 function toCsv(p,plan,scripts,only){
+  /* one row per post and channel, ready for a scheduling tool: the caption already has that channel's own tracked link */
   const by=Object.fromEntries((scripts||[]).map(s=>[s.id,s]));
   const bi=core.bilingual(p);
-  const rows=[["Week","Publish on","Important day","Month theme","Season","Post type","Format","Main channel","Also post to","Topic","Hook","Script","Caption",...(bi?["Hook (English)","Script (English)","Caption (English)"]:[]),"Call to action","Tracked link","Caption to copy"]];
-  const keep=only?new Set(only.map(w=>w.wn)):null;
+  const rows=[["Week","Post","Publish on","Time","Channel","Important day","Post type","Format","For","Topic","YouTube title","Hook","Script",...(bi?["Hook (English)","Script (English)","Caption (English)"]:[]),"Call to action","Tracked link","Caption to copy","Channel note"]];
+  const keep=only?new Set(only.map(w=>w.wn)):null;const time=core.postTime(p).replace(/(\d\d)(\d\d)/,"$1:$2");
   plan.months.forEach(m=>m.weeks.forEach(w=>{if(keep&&!keep.has(w.wn))return;w.posts.forEach(x=>{const s=by[x.id];
-    rows.push([w.wn,x.date||"",x.day?(x.day.label||x.day.name):"",m.theme,w.season,core.TYPES[x.type].label,x.format,core.CHANNELS[x.primary],x.also.map(c=>core.CHANNELS[c]).join("; "),x.topic,s?s.hook:x.hook,s?s.script:"",s?s.caption:"",...(bi?[s?s.hook_en||"":"",s?s.script_en||"":"",s?s.caption_en||"":""]:[]),x.cta,x.utm,s?s.caption.trim()+(x.utm?"\n\n"+x.utm:""):""])})}));
-  return "﻿"+rows.map(r=>r.map(v=>{v=String(v??"");return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(",")).join("\n");
+    [x.primary,...x.also].forEach(ch=>rows.push([w.wn,x.id,x.date||"",time,core.CHANNELS[ch],x.day?(x.day.label||x.day.name):"",x.day?"Important day":core.typeLabel(x.type,p),x.format,x.speakTo||"",x.topic,
+      ch==="youtube"&&s?s.title||"":"",s?s.hook:x.hook,s?s.script:"",...(bi?[s?s.hook_en||"":"",s?s.script_en||"":"",s?s.caption_en||"":""]:[]),s?s.cta||x.cta:x.cta,(x.links||{})[ch]||x.utm||"",
+      s?core.channelCaption(p,x,s,ch):"",core.channelNote(p,x,ch)]))})}));
+  return "\ufeff"+rows.map(r=>r.map(v=>{v=String(v??"");return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(",")).join("\n");
 }
 function summarizeChecks(checks){const c={error:0,warn:0,info:0};checks.forEach(x=>c[x.severity]++);return c}
 
