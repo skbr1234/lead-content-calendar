@@ -89,7 +89,7 @@ const TYPE_DEFAULTS={
   other:{}
 };
 const PRESET_TYPE={food:"food",it:"it",interior:"design",clinic:"clinic",trades:"trades"};
-const FIELDS=["type","name","what","audience","scope","location","ticket","currency","freq","cycle","ideal","offer","lead","dest","prefix","keyword","questions","facts","events","capacity","start","language","country","closedDays","closedDates","mode","unconfirmed","postTime","utmTag","cta","carouselShare","services","audiences","rules","media","videoStyle","formal","formats","postDays","projects","reviews","offerShare","offerFor","offerLink","assets","linkedinProfile","goal"];
+const FIELDS=["type","name","what","audience","scope","location","ticket","currency","freq","cycle","ideal","offer","lead","dest","prefix","keyword","questions","facts","events","capacity","start","language","country","closedDays","closedDates","mode","unconfirmed","postTime","utmTag","cta","carouselShare","services","audiences","rules","media","videoStyle","formal","formats","postDays","projects","reviews","offerShare","offerFor","offerLink","assets","linkedinProfile","goal","projectYears"];
 
 function nextMonday(){const d=new Date();d.setHours(0,0,0,0);const add=(8-d.getDay())%7||7;d.setDate(d.getDate()+add);return iso(d)}
 function iso(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
@@ -404,7 +404,7 @@ function buildPlan(p){
       const cta=(withOffer?ctaLine(p,L):mainCta(p))+(useKey?" · or comment “"+String(p.keyword).toUpperCase()+"”":"");
       const pid="W"+wn+"-"+(j+1);const date=gDate(j,types.length);
       /* posts that name the offer link straight to it (offerLink, e.g. a page that opens the brochure form) */
-      const dest=withOffer&&String(p.offerLink||"").trim()?String(p.offerLink).trim():audienceDest(p,speakTo);
+      const dest=withOffer&&String(p.offerLink||"").trim()?String(p.offerLink).trim():(project&&projectPage(project))||audienceDest(p,speakTo);
       return{id:pid,type:t,format:"",primary:"",also:[],topic,hook,cta,code:null,date,speakTo,service,project,review,dest,withOffer};
     });
     wkDays.forEach(x=>{
@@ -532,6 +532,14 @@ function audienceList(p){return listOf(p.audiences).map(x=>x.split(/\s+\|\s+/)[0
 function audienceDest(p,label){const hit=listOf(p.audiences).find(x=>x.split(/\s+\|\s+/)[0].trim()===label);const u=hit&&hit.split(/\s+\|\s+/)[1];return u&&/^https?:\/\//.test(u.trim())?u.trim():p.dest}
 /* real projects ("Name | place, year | key facts | picture or page") and real reviews ("Name: quote"): the only ones posts may show */
 function projectList(p){return listOf(p.projects)}
+/* K (2026-12-04): a project post links to that project's own page on the business's site ("Seite: https://..." part of the line),
+   not to a generic page. Project years are left out of posts by default (an old year makes the work look dated);
+   profile projectYears:"show" keeps them. */
+function projectPage(s){const m=String(s||"").split(/\s+\|\s+/).map(x=>/^(seite|page|link|url)\s*:\s*(https?:\/\/\S+)$/i.exec(x.trim())).find(Boolean);return m?m[2]:""}
+function showYears(p){return String(p.projectYears||"").toLowerCase()==="show"}
+function projectForPrompt(p,s){if(!s)return s;let parts=String(s).split(/\s+\|\s+/).filter(x=>!/^(seite|page|link|url)\s*:/i.test(x.trim()));
+  if(!showYears(p))parts=parts.map(x=>x.replace(/,?\s*\b(19|20)\d{2}(\s*[–-]\s*(19|20)\d{2})?\b/g,"").trim()).filter(Boolean);return parts.join(" | ")}
+function projectPromptList(p){return projectList(p).map(s=>projectForPrompt(p,s))}
 function reviewList(p){return listOf(p.reviews)}
 /* weekdays to publish lead posts on (e.g. Mon-Fri for B2B). Not the same as closed days, which only change festival posts. */
 function postDays(p){let v=p.postDays;if(v==null||v==="")return[];if(!Array.isArray(v))v=String(v).split(/[\s,;]+/);
@@ -589,7 +597,7 @@ function wdDate(s){if(!s)return"[date]";const d=parseISO(s);return WD_LONG[d.get
 function briefsFor(p,weeks){
   return weeks.flatMap(w=>w.posts.map(x=>({id:x.id,week:w.wn,dates:fmtDay(w.start)+"-"+fmtDay(w.end),season:w.season,event:w.events.map(e=>e.label).join(", ")||undefined,
     type:x.type,type_job:x.type==="offer"&&noOffer(p)?"Invites the first step (the call to action) directly":TYPES[x.type].job,format:x.format,channel:CHANNELS[x.primary],
-    channels:[x.primary,...x.also].map(c=>CHANNELS[c]),speak_to:x.speakTo||undefined,service:x.service||undefined,project:x.project||undefined,review:x.review||undefined,topic:x.topic,cta:x.cta,post_on:x.date?WD_LONG[parseISO(x.date).getDay()]+" "+x.date:undefined,
+    channels:[x.primary,...x.also].map(c=>CHANNELS[c]),speak_to:x.speakTo||undefined,service:x.service||undefined,project:projectForPrompt(p,x.project)||undefined,review:x.review||undefined,topic:x.topic,cta:x.cta,post_on:x.date?WD_LONG[parseISO(x.date).getDay()]+" "+x.date:undefined,
     ...(x.day?{day:x.day.label||x.day.name,day_idea:x.day.idea||undefined,also_that_day:x.day.also.length?x.day.also:undefined,
       tone:x.day.quiet?"quiet":x.day.greeting?"greeting":"normal",
       note:[x.day.greeting?"Festive greeting: no offer, no discount. Do not mention opening hours, or whether the business is open or closed. End with the call to action without 'today' or 'now'.":"",
@@ -633,7 +641,8 @@ function promptFor(p,weeks,shots){
 "",
 "CONFIRMED FACTS (the only facts you may state)",
 (p.facts||"").trim()||"(none given)",
-...(projectList(p).length?["","REAL PROJECTS (the only projects you may show or name; use the one in the post's 'project')",projectList(p).join("\n")]:[]),
+...(projectList(p).length?["","REAL PROJECTS (the only projects you may show or name; use the one in the post's 'project')",projectPromptList(p).join("\n")]:[]),
+...(projectList(p).length&&!showYears(p)?["Never state the year or date of a project, in any text customers see."]:[]),
 ...(reviewList(p).length?["","REAL REVIEWS (the only reviews you may quote, word for word, with the reviewer's name as given; use the one in the post's 'review')",reviewList(p).join("\n")]:[]),
 "",
 "RULES",
@@ -691,7 +700,7 @@ function shotPromptFor(p,weeks){
 "You plan the picture material for one month of posts for a business that is far away and does NOT film. All pictures come from material the business already has (project photos, plans, drawings, renders, documents, short clips) and send before "+iso(first)+", plus simple graphics the marketing team makes (text cards, diagrams, checklists, a cover with the logo).",
 "","BUSINESS","Name: "+p.name,"Sells: "+p.what,"Area: "+(p.location||p.scope),
 "","CONFIRMED FACTS",(p.facts||"").trim()||"(none given)",
-...(projectList(p).length?["","REAL PROJECTS (ask only for material of these; the last part of a line may be a picture or page the material can be taken from)",projectList(p).join("\n")]:[]),
+...(projectList(p).length?["","REAL PROJECTS (ask only for material of these; the last part of a line may be a picture or page the material can be taken from)",projectPromptList(p).join("\n")]:[]),
 ...(reviewList(p).length?["","REAL REVIEWS (exact text we already have; quote cards are graphics the team makes from this text, nothing to ask for)",reviewList(p).join("\n")]:[]),
 ...(listOf(p.assets).length?["","FILES WE ALREADY HAVE (from the business's website: what | where). Use these first.",listOf(p.assets).join("\n")]:[]),
 "","RULES",
@@ -801,11 +810,12 @@ function verifyScripts(p,plan,weekNums,scripts,shots){
       if(de&&isFormal(p)&&/(^|[^\p{L}])(du|dich|dir|dein|deine|deinen|deinem|deiner|euch|euer|eure)(?=[^\p{L}]|$)/iu.test(cust0))add(x.id,"error","formal","Uses informal 'du'. This business addresses readers formally ('Sie').");
       if(String(p.rules||"").trim()&&/(^|[^\p{L}])(garantiert\w*|garantie\w*|beste[nrs]?|bestens|führend\w*|nr\.? ?1|nummer eins|einzige[nrs]?|günstigste\w*|schnellste\w*|billig\w*|rabatt\w*|guarantee\w*|best|leading|cheapest|fastest|number one)(?=[^\p{L}]|$)/iu.test(cust0.replace(/„[^“]*“|"[^"]*"/g," ").split(/(?<=[.!?\n])/).filter(t=>!/(^|[^\p{L}])(kein\w*|nicht|niemand|no|not|never|nie)(?=[^\p{L}]|$)/iu.test(t)).join(" ")))
         add(x.id,"warn","rules","Superlative, guarantee or price claim: check it against the business's rules ("+String(p.rules).slice(0,60)+"…)")}
+    if(x.project&&!showYears(p)&&/(^|[^\d])(19|20)\d{2}(?!\d)/.test([s.hook,String(s.script).replace(/\[[^\]]*\]/g," "),s.caption].join(" ").replace(/https?:\/\/\S+/g," ")))add(x.id,"error","project-year","States a project year. Posts leave project years out (profile projectYears).");
     if(wc(s.hook)>12)add(x.id,"warn","hook-length","Hook has "+wc(s.hook)+" words (max 12)");
     if(hooks[s.hook])add(x.id,"warn","duplicate-hook","Same hook as "+hooks[s.hook]);hooks[s.hook]=x.id;
     const tags=(String(s.caption||"").match(/#[\p{L}\d_]+/gu)||[]).length;if(tags>3)add(x.id,"warn","hashtags",tags+" hashtags (max 3)");
     const urls=all.match(/https?:\/\/\S+|\b(bit\.ly|tinyurl\.com|t\.co|goo\.gl)\/\S+/gi)||[];
-    urls.forEach(u=>{if(!p.dest||!u.startsWith(p.dest.replace(/\/$/,"")))add(x.id,"error","link","Link is not on the business's own site, or is a short link: "+u)});
+    urls.forEach(u=>{const own=String(p.dest||"").replace(/^(https?:\/\/[^/]+).*$/,"$1");if(!own||!u.startsWith(own))add(x.id,"error","link","Link is not on the business's own site, or is a short link: "+u)});
     const outside=all.replace(/\[[^\]]*\]/g," ").replace(/\(?\d+\s*[-–]\s*\d+\s*(sek\w*|sec\w*|s)\b\)?/gi," ").replace(/\b(slide|folie)\s*\d+/gi," ");
     const nums=(outside.match(/\d+(?:[.,]\d+)?/g)||[]).map(norm).filter(n=>!factNums.has(n)&&!/^[1-9]$/.test(n));
     if(nums.length)add(x.id,"warn","unconfirmed-number","Numbers not in the confirmed facts: "+[...new Set(nums)].join(", ")+". Check they are true.");
@@ -917,11 +927,11 @@ function clientMarkdown(p,plan,weeks,scripts,shots){
       L.push("**"+customerLanguage(p)+"**");L.push("");
       L.push("*"+clean(s.hook)+"*");L.push("");
       if(x.format==="Carousel")String(s.script).split("\n").map(clean).filter(Boolean).forEach(t=>L.push("- "+t));
-      L.push("");L.push(clean(s.caption).replace(/\{LINK\}/g,String(p.dest||"").replace(/^https?:\/\//,"")).replace(/\n/g,"  \n"));L.push("");
+      L.push("");L.push(clean(s.caption).replace(/\{LINK\}/g,String(x.dest||p.dest||"").replace(/^https?:\/\//,"")).replace(/\n/g,"  \n"));L.push("");
       L.push("**Call to action:** "+clean(s.cta||""));L.push("");
       if(bi){L.push("**English (for reference)**");L.push("");L.push("*"+clean(s.hook_en)+"*");L.push("");
         if(x.format==="Carousel"&&s.script_en)String(s.script_en).split("\n").map(clean).filter(Boolean).forEach(t=>L.push("- "+t));
-        L.push("");L.push(clean(s.caption_en).replace(/\{LINK\}/g,String(p.dest||"").replace(/^https?:\/\//,"")).replace(/\n/g,"  \n"));L.push("");if(s.cta_en){L.push("**Call to action:** "+clean(s.cta_en));L.push("")}}
+        L.push("");L.push(clean(s.caption_en).replace(/\{LINK\}/g,String(x.dest||p.dest||"").replace(/^https?:\/\//,"")).replace(/\n/g,"  \n"));L.push("");if(s.cta_en){L.push("**Call to action:** "+clean(s.cta_en));L.push("")}}
     })});
   if(shots&&shots.shots){
     const when=iso(first);const dates=Object.fromEntries(posts.map(x=>[x.id,fmtDay(parseISO(x.date))]));
