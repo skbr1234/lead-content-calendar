@@ -32,7 +32,7 @@ function fakeRedis(req,res){let raw="";req.on("data",d=>raw+=d);req.on("end",()=
   await t("pages are served, server code is not",async()=>{
     assert.equal((await req("/")).status,200);const h=await req("/lead-calendar.html");assert.equal(h.status,200);assert.match(h.headers.get("content-type"),/utf-8/);
     for(const p of ["/server.js","/lib/auth.js","/api/ai.js","/.env","/package.json","/../server.js"])assert.equal((await req(p)).status,404,p)});
-  await t("me before login",async()=>{const r=await req("/api/me");assert.deepEqual(r.json,{app:"lead-calendar",loggedIn:false,passwordSet:true,ai:true,db:true})});
+  await t("me before login",async()=>{const r=await req("/api/me");assert.deepEqual(r.json,{app:"lead-calendar",loggedIn:false,passwordSet:true,ai:true,aiProvider:"anthropic",db:true})});
   await t("AI and clients need login",async()=>{assert.equal((await req("/api/ai",{method:"POST",body:'{"kind":"scripts","prompt":"x"}'})).status,401);assert.equal((await req("/api/clients")).status,401);assert.equal(calls.ai.length,0)});
   await t("wrong password is refused",async()=>{const r=await req("/api/login",{method:"POST",body:'{"password":"nope"}'});assert.equal(r.status,401);assert.equal(cookie,"")});
   await t("forged cookie is refused",async()=>{const r=await req("/api/me",{headers:{cookie:"lcc_session=9999999999999.abc"}});assert.equal(r.json.loggedIn,false)});
@@ -51,5 +51,28 @@ function fakeRedis(req,res){let raw="";req.on("data",d=>raw+=d);req.on("end",()=
     assert.equal((await req("/api/clients?id=../x")).status,400);
     assert.equal((await req("/api/clients?id=buns-069",{method:"DELETE"})).status,200);assert.equal((await req("/api/clients?id=buns-069")).status,404)});
   await t("logout clears the session",async()=>{await req("/api/logout",{method:"POST"});assert.equal((await req("/api/me")).json.loggedIn,false)});
-  console.log(ok+" passed");srv.kill();A.close();R.close();
+  srv.kill();
+  /* Second run: same server, OpenRouter as the provider. */
+  const O=await listen((rq,rs)=>{let raw="";rq.on("data",d=>raw+=d);rq.on("end",()=>{const b=JSON.parse(raw);calls.or=(calls.or||[]).concat([{body:b,headers:rq.headers,url:rq.url}]);
+    rs.writeHead(rq.headers.authorization==="Bearer or-test"?200:401,{"content-type":"application/json"});
+    rs.end(JSON.stringify(rq.headers.authorization!=="Bearer or-test"?{error:{code:401,message:"bad key"}}:{model:b.model,choices:[{message:{role:"assistant",content:"[]"},finish_reason:"stop"}],usage:{prompt_tokens:5,completion_tokens:1}}))})});
+  const port2=port+100;const env2={...env,PORT:String(port2),OPENROUTER_API_KEY:"or-test",OPENROUTER_BASE_URL:"http://127.0.0.1:"+O.address().port+"/api/v1",AI_DAILY_LIMIT:"50"};
+  const srv2=spawn(process.execPath,[path.join(__dirname,"..","server.js")],{env:env2,stdio:["ignore","pipe","inherit"]});
+  await new Promise(r=>srv2.stdout.on("data",d=>{if(/running at/.test(d))r()}));
+  const base2="http://127.0.0.1:"+port2;cookie="";
+  const req2=async(p,o={})=>{const r=await fetch(base2+p,{...o,headers:{"content-type":"application/json",cookie,...(o.headers||{})}});const sc=r.headers.get("set-cookie");if(sc)cookie=sc.split(";")[0];return {status:r.status,json:await r.json().catch(()=>null)}};
+  await t("OpenRouter is used when its key is set",async()=>{await req2("/api/login",{method:"POST",body:'{"password":"pw-test"}'});
+    assert.equal((await req2("/api/me")).json.aiProvider,"openrouter");
+    const r=await req2("/api/ai",{method:"POST",body:'{"kind":"scripts","prompt":"write week 1"}'});assert.equal(r.status,200,JSON.stringify(r.json));assert.equal(r.json.text,"[]");assert.equal(r.json.provider,"openrouter");
+    const c=calls.or.at(-1);assert.equal(c.url,"/api/v1/chat/completions");assert.equal(c.headers.authorization,"Bearer or-test");assert.equal(c.body.model,"anthropic/claude-opus-5.5");
+    assert.equal(c.body.messages[0].role,"system");assert.match(c.body.messages[0].content,/SCOPE \(fixed/);assert.equal(c.body.messages[1].content,"write week 1");assert.equal(c.body.tools,undefined)});
+  srv2.kill();
+  const srv3=spawn(process.execPath,[path.join(__dirname,"..","server.js")],{env:{...env2,PORT:String(port2+1),OPENROUTER_API_KEY:"wrong"},stdio:["ignore","pipe","inherit"]});
+  await new Promise(r=>srv3.stdout.on("data",d=>{if(/running at/.test(d))r()}));
+  await t("a wrong OpenRouter key gives a clear error",async()=>{const b3="http://127.0.0.1:"+(port2+1);
+    const l=await fetch(b3+"/api/login",{method:"POST",headers:{"content-type":"application/json"},body:'{"password":"pw-test"}'});const ck=l.headers.get("set-cookie").split(";")[0];
+    const r=await fetch(b3+"/api/ai",{method:"POST",headers:{"content-type":"application/json",cookie:ck},body:'{"kind":"scripts","prompt":"x"}'});const j=await r.json();
+    assert.equal(r.status,502);assert.equal(j.code,"bad_key");assert.match(j.error,/OPENROUTER_API_KEY/)});
+  srv3.kill();
+  console.log(ok+" passed");A.close();R.close();O.close();
 })();

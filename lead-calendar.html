@@ -595,7 +595,7 @@ function renderMonth(){
     host.append(sec);
   });
   document.querySelectorAll(".aiBtn,#writeMonth,#shotBtn").forEach(b=>b.hidden=!SAMPLE);
-  if(!SAMPLE)$("aiStatus").textContent=SAMPLE_CHECKED?(SRV&&SRV.loggedIn&&!SRV.ai?"AI is not set up on this server yet (ANTHROPIC_API_KEY is missing). Each week has a prompt you can copy into Claude instead.":"Script writing with Claude isn't available in this view. Each week has a prompt you can copy into Claude instead."):"";
+  if(!SAMPLE)$("aiStatus").textContent=SAMPLE_CHECKED?(SRV&&SRV.loggedIn&&!SRV.ai?"AI is not set up on this server yet (add OPENROUTER_API_KEY or ANTHROPIC_API_KEY). Each week has a prompt you can copy into Claude instead.":"Script writing with Claude isn't available in this view. Each week has a prompt you can copy into Claude instead."):"";
 }
 function renderShots(m){
   const box=$("shotBox");box.textContent="";const sh=SHOTS[m.mk];if(!sh)return;

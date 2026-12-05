@@ -3,7 +3,7 @@
      npm install        (once)
      node server.js     then open http://localhost:3000
    Settings come from environment variables or a .env file next to this file (never commit .env):
-     APP_PASSWORD=...   ANTHROPIC_API_KEY=...   (optional) UPSTASH_REDIS_REST_URL=... UPSTASH_REDIS_REST_TOKEN=...  PORT=3000 */
+     APP_PASSWORD=...   OPENROUTER_API_KEY=... (or ANTHROPIC_API_KEY=...)   (optional) UPSTASH_REDIS_REST_URL=... UPSTASH_REDIS_REST_TOKEN=...  PORT=3000 */
 const http=require("http"),fs=require("fs"),path=require("path");
 const ROOT=__dirname;
 (function loadEnv(){const f=path.join(ROOT,".env");if(!fs.existsSync(f))return;
@@ -28,6 +28,7 @@ const PORT=+process.env.PORT||3000;
 server.listen(PORT,()=>{
   console.log("Lead Content Calendar running at http://localhost:"+PORT);
   if(!process.env.APP_PASSWORD)console.log("! APP_PASSWORD is not set: nobody can log in. Add it to .env");
-  if(!process.env.ANTHROPIC_API_KEY)console.log("! ANTHROPIC_API_KEY is not set: AI script writing is off.");
+  const ai=require("./lib/ai");
+  console.log(ai.enabled()?"- AI: "+ai.provider()+", model "+ai.model():"! No AI key set (OPENROUTER_API_KEY or ANTHROPIC_API_KEY): AI script writing is off.");
   if(!(process.env.UPSTASH_REDIS_REST_URL||process.env.KV_REST_API_URL))console.log("- No database set: clients are saved in the browser only.");
 });

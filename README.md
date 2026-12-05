@@ -2,7 +2,7 @@
 
 One engine, three ways to use it:
 
-- **Web app with a server** (Vercel or your PC): login with a password, AI script writing through your own Anthropic API key, clients saved in a database. See "Run as a web app" below.
+- **Web app with a server** (Vercel or your PC): login with a password, AI script writing through your own OpenRouter or Anthropic API key, clients saved in a database. See "Run as a web app" below.
 - **Inside claude.ai:** the same page `lead-calendar.html`, published as an artifact.
 - **Agents and scripts:** the command-line tool `planner.js` (Node 18 or newer, no install needed).
 
@@ -15,9 +15,11 @@ The server is small: `api/*.js` are the routes, `lib/*.js` the shared code. Verc
 | Setting | Needed | What it does |
 |---|---|---|
 | `APP_PASSWORD` | yes | The one password to open the app. Without it nobody can log in. |
-| `ANTHROPIC_API_KEY` | for AI | Your key from console.anthropic.com. Stays on the server, never sent to the browser. |
+| `OPENROUTER_API_KEY` | for AI (one of the two) | Your key from openrouter.ai. Lets you pick any model with `AI_MODEL`. Stays on the server. |
+| `ANTHROPIC_API_KEY` | for AI (one of the two) | Your key from console.anthropic.com. Stays on the server, never sent to the browser. |
+| `AI_PROVIDER` | optional | `openrouter` or `anthropic`. If unset: OpenRouter when its key is set, otherwise Anthropic. |
 | `KV_REST_API_URL` + `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL` + `_TOKEN`) | optional | Upstash Redis for saved clients. Without it, clients stay in the browser. |
-| `AI_MODEL` | optional | Default `claude-opus-5-5`. |
+| `AI_MODEL` | optional | Default `anthropic/claude-opus-5.5` on OpenRouter, `claude-opus-5-5` on Anthropic. |
 | `AI_EFFORT` | optional | `low`, `medium` (default) or `high`. |
 | `AI_DAILY_LIMIT` | optional | Most AI calls per day, default 150. |
 | `SESSION_SECRET` | optional | Signs the login cookie. If unset, one is made from the password. |
