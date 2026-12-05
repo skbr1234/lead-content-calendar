@@ -5,3 +5,7 @@ clients/
 runs/
 profiles/*
 !profiles/example-*.json
+.env
+.env.*
+!.env.example
+.vercel

@@ -1,3 +1,5 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lead Content Calendar</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -150,6 +152,10 @@ details.en summary{font-size:12px;color:var(--muted);font-weight:500}
 details.en .script{margin-top:4px;border-style:dashed}
 .pdate{font-size:12px;color:var(--t-day);font-weight:600}
 .prompt{white-space:pre-wrap;font-family:var(--f-mono);font-size:11.5px;max-height:220px;overflow:auto;background:var(--soft);padding:8px;border-radius:6px}
+.login{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px}
+.login form{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:28px;width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px}
+.login h2{margin:0}
+.login input{width:100%}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 
@@ -165,6 +171,7 @@ details.en .script{margin-top:4px;border-style:dashed}
       <button type="button" id="saveBtn" hidden>Save client</button>
       <button type="button" id="delBtn" hidden>Delete client</button>
       <button type="button" id="openBtn">Import file</button>
+      <button type="button" id="logoutBtn" hidden>Log out</button>
       <button type="button" id="fileBtn" hidden>Export file</button>
       <button type="button" id="newBtn" hidden>New client</button>
       <button type="button" id="redoBtn" hidden>Answer the questions again</button>
@@ -356,15 +363,50 @@ details.en .script{margin-top:4px;border-style:dashed}
   </div>
 </div>
 
-<script src="days/DE.js"></script>
-<script src="days/US.js"></script>
-<script src="planner-core.js"></script>
+<script src="days/DE.js" charset="utf-8"></script>
+<script src="days/US.js" charset="utf-8"></script>
+<script src="planner-core.js" charset="utf-8"></script>
 <script>
 (function(){
 "use strict";
 const $=id=>document.getElementById(id);
 const {bilingual,MONTHS,TYPES,TKEYS,CHANNELS,PRESETS,TYPE_DEFAULTS,PRESET_TYPE,FIELDS,CH_ROLE,nextMonday,iso,parseISO,fmtDay,clamp,consideration,channelWeight,buildPlan,flags,parseScripts,verifyScripts,countries,daysForYear,closedDays,WEEKDAYS}=window.PlannerCore;
 const COUNTRIES=countries();
+
+/* ---------- server ----------
+   On the hosted version (Vercel or node server.js) a small server holds the Anthropic API key, checks the password
+   and keeps saved clients. Inside claude.ai the page uses claude.ai's own connection instead. SERVER resolves to the
+   server's status, or null when there is no server. */
+let SRV=null;
+const SERVER=(async()=>{if(window.claude||location.protocol==="file:")return null;
+  try{const r=await fetch("api/me",{credentials:"same-origin",cache:"no-store"});if(!r.ok)return null;const j=await r.json();SRV=j&&j.app==="lead-calendar"?j:null;return SRV}catch(e){return null}})();
+async function api(path,opts){opts=opts||{};let r;
+  try{r=await fetch(path,{credentials:"same-origin",...opts,headers:{"content-type":"application/json"}})}
+  catch(e){if(e&&e.name==="AbortError")throw {code:"cancelled",message:"Stopped."};throw {code:"network",message:"Can't reach the server. Check your connection."}}
+  let j={};try{j=await r.json()}catch(e){}
+  if(!r.ok)throw {code:j.code||(r.status===429?"rate_limited":"server"),message:j.error||("Server error "+r.status)};return j}
+function serverSample(){const f=(prompt,opts)=>{opts=opts||{};return api("api/ai",{method:"POST",body:JSON.stringify({kind:opts.kind||"scripts",prompt}),signal:opts.signal})};
+  f.json=async(prompt,opts)=>{const {text}=await f(prompt,{...opts,kind:"profile"});const m=/\{[\s\S]*\}/.exec(text||"");if(!m)throw new Error("No JSON in the answer");return JSON.parse(m[0])};return f}
+/* Same shape as the claude.ai database collection that Store uses, backed by /api/clients. */
+function serverCollection(){const subs=[];
+  const refresh=async()=>{try{const {clients}=await api("api/clients");const snap={docs:clients.map(c=>({id:c.id,exists:true,data:()=>({name:c.name,updatedAt:c.updatedAt})}))};subs.forEach(s=>s.cb(snap))}
+    catch(e){subs.forEach(s=>s.err&&s.err(e))}};
+  return {onSnapshot(cb,err){subs.push({cb,err});refresh();return()=>{}},
+    doc(id){const q="api/clients?id="+encodeURIComponent(id);return {
+      async set(rec){await api(q,{method:"PUT",body:JSON.stringify({rec})});refresh()},
+      async get(){try{const {client}=await api(q);return {exists:true,data:()=>client}}catch(e){if(/not found/i.test(e.message||""))return {exists:false,data:()=>null};throw e}},
+      async delete(){await api(q,{method:"DELETE"});refresh()}}}}}
+function showLogin(s){const box=el("div","login");const f=el("form");f.append(el("h2",null,"Lead Content Calendar"));
+  if(!s.passwordSet){f.append(el("p",null,"This server has no password yet. Add APP_PASSWORD in the hosting settings (or in .env when running on your PC), then reload."));box.append(f);document.body.append(box);return}
+  const inp=el("input");inp.type="password";inp.autocomplete="current-password";inp.placeholder="Password";inp.required=true;
+  const btn=el("button",null,"Log in");btn.type="submit";const st=el("p","status");st.setAttribute("role","status");
+  f.append(el("p",null,"Enter the password to open the planner."),inp,btn,st);
+  f.onsubmit=async ev=>{ev.preventDefault();btn.disabled=true;st.textContent="Checking…";
+    try{await api("api/login",{method:"POST",body:JSON.stringify({password:inp.value})});location.reload()}
+    catch(e){st.textContent=e.message||"Could not log in.";btn.disabled=false;inp.select()}};
+  box.append(f);document.body.append(box);inp.focus()}
+SERVER.then(s=>{if(!s)return;if(!s.loggedIn){showLogin(s);return}
+  const b=document.getElementById("logoutBtn");b.hidden=false;b.onclick=async()=>{try{await api("api/logout",{method:"POST"})}catch(e){}location.reload()}});
 
 /* ---------- storage ----------
    All saving goes through Store, so a database (Supabase later) can replace it in one place.
@@ -386,7 +428,8 @@ function fileName(p){return (String(p.name||"client").toLowerCase().replace(/[^a
 const Store={
   handle:null,db:null,uid:null,col:null,
   /* Database: each signed-in person has a private list of clients (data/users/<their id>/...). Nobody else, the owner included, can read it. */
-  async connect(){try{const db=window.claude?await claude.use("db"):null;const u=window.claude?await claude.use("user"):null;const id=u?await u.id():null;
+  async connect(){const s=await SERVER;if(s){if(!s.loggedIn||!s.db)return false;this.col=serverCollection();return true}
+    try{const db=window.claude?await claude.use("db"):null;const u=window.claude?await claude.use("user"):null;const id=u?await u.id():null;
       if(!db||!id)return false;this.db=db;this.uid=id;this.col=db.doc("data/users/"+id+"/calendar").collection("clients");return true}catch(e){return false}},
   watchClients(cb,err){return this.col.onSnapshot(s=>cb(s.docs.filter(d=>d.exists).map(d=>({id:d.id,...d.data()}))),err)},
   async putClient(id,rec){await this.col.doc(id).set(rec)},
@@ -552,7 +595,7 @@ function renderMonth(){
     host.append(sec);
   });
   document.querySelectorAll(".aiBtn,#writeMonth,#shotBtn").forEach(b=>b.hidden=!SAMPLE);
-  if(!SAMPLE)$("aiStatus").textContent=SAMPLE_CHECKED?"Script writing with Claude isn't available in this view. Each week has a prompt you can copy into Claude instead.":"";
+  if(!SAMPLE)$("aiStatus").textContent=SAMPLE_CHECKED?(SRV&&SRV.loggedIn&&!SRV.ai?"AI is not set up on this server yet (ANTHROPIC_API_KEY is missing). Each week has a prompt you can copy into Claude instead.":"Script writing with Claude isn't available in this view. Each week has a prompt you can copy into Claude instead."):"";
 }
 function renderShots(m){
   const box=$("shotBox");box.textContent="";const sh=SHOTS[m.mk];if(!sh)return;
@@ -567,7 +610,7 @@ function renderShots(m){
 }
 async function writeShots(){
   if(!SAMPLE)return;const m=PLAN.months[CUR_MONTH];const st=$("aiStatus");st.classList.remove("err");st.textContent="Planning the shot list for the month…";
-  try{const {text}=await ai(window.PlannerCore.shotPromptFor(P,m.weeks));SHOTS[m.mk]=window.PlannerCore.parseShots(text);save();renderMonth();st.textContent="Shot list ready. Now write the scripts: they will use only these shots."}
+  try{const {text}=await ai(window.PlannerCore.shotPromptFor(P,m.weeks),{kind:"shots"});SHOTS[m.mk]=window.PlannerCore.parseShots(text);save();renderMonth();st.textContent="Shot list ready. Now write the scripts: they will use only these shots."}
   catch(e){st.classList.add("err");st.textContent="Couldn't make the shot list: "+((e&&e.message)||"unknown error")}
 }
 function renderPost(x){
@@ -610,7 +653,7 @@ async function writeWeeks(weeks){
     for(let i=0;i<weeks.length;i++){
       const w=weeks[i];
       st.textContent="Writing week "+w.wn+" ("+(i+1)+" of "+weeks.length+")… Claude thinks first, this can take up to a minute.";
-      const {text}=await ai(promptFor([w]),{signal:ctl.signal});
+      const {text}=await ai(promptFor([w]),{signal:ctl.signal,kind:"scripts"});
       const out=parseScripts(text);
       out.forEach(o=>{const x=w.posts.find(pp=>pp.id===o.id);if(x)SCRIPTS[o.id]={...o,sig:sigOf(x)}});
       const chk=verifyScripts(P,PLAN,[+w.wn],out);LAST_CHECKS.push(...chk.filter(c=>c.severity!=="info"));
@@ -776,7 +819,7 @@ $("delBtn").onclick=async()=>{if(!CUR_ID)return;if(!window.confirm("Delete "+(P.
     ()=>{clearTimeout(t);setSaveNote("Your saved clients can't be reached right now.")});
   if(!IS_EXAMPLE&&WZ_DONE&&P&&P.name&&!CUR_ID){CUR_ID=newClientId(P);writeClient()}})();
 
-(async()=>{try{SAMPLE=window.claude?await claude.use("sample"):null}catch(e){SAMPLE=null}SAMPLE_CHECKED=true;$("aiBox").hidden=!SAMPLE;renderMonth();if(!$("wizard").hidden&&WZ.i===0)renderStep()})();
+(async()=>{try{if(window.claude)SAMPLE=await claude.use("sample");else{const s=await SERVER;SAMPLE=s&&s.loggedIn&&s.ai?serverSample():null}}catch(e){SAMPLE=null}SAMPLE_CHECKED=true;$("aiBox").hidden=!SAMPLE;renderMonth();if(!$("wizard").hidden&&WZ.i===0)renderStep()})();
 $("aiFill").onclick=async()=>{const btn=$("aiFill");btn.disabled=true;await fillFromDescription($("desc").value,$("aiFillStatus"));btn.disabled=false};
 async function fillFromDescription(descIn,st){
   const desc=String(descIn||"").trim();st.classList.remove("err");
