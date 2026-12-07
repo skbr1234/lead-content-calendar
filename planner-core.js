@@ -660,6 +660,7 @@ function promptFor(p,weeks,shots){
 "- Write correct, natural grammar in the post language.",
 "- Posts of type 'day' are tied to an important day. Build the post around that day and the business: one clear reason to buy, book or visit because of the day. Mention the day in the hook. Respect the 'note' field.",
 "- The post goes live on 'post_on', the day itself. Write from that moment and never describe it as a different weekday.",
+"- Every post with a 'day' (an important day) opens with a plain greeting for that day: the hook and the first line say only the greeting (for example 'Frohe Weihnachten' or 'Happy Diwali'), with no selling, problem or question. The rest of the post can follow its usual job after that.",
 "- If tone is 'greeting': a warm festive greeting from the business. No offer, no discount, no opening hours. It still ends with the call to action, worded without 'today' or 'now' (for example 'Come by soon').",
 "- For religious days of a community (Ramadan, Eid, Hanukkah, Lunar New Year): a respectful greeting first; only make an offer if it fits naturally. Don't make claims about the business's link to that community unless CONFIRMED FACTS say so.",
 "- Only state facts from CONFIRMED FACTS. Never invent prices, numbers, times, delivery areas, ingredients, certifications (such as halal or vegan), awards, client names or reviews. Where any other fact, review or photo is needed, write a placeholder in [square brackets] for the business to fill in.",
