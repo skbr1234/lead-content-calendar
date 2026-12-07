@@ -89,7 +89,7 @@ const TYPE_DEFAULTS={
   other:{}
 };
 const PRESET_TYPE={food:"food",it:"it",interior:"design",clinic:"clinic",trades:"trades"};
-const FIELDS=["type","name","what","audience","scope","location","ticket","currency","freq","cycle","ideal","offer","lead","dest","prefix","keyword","keywordReward","questions","facts","events","capacity","start","language","country","closedDays","closedDates","mode","unconfirmed","postTime","utmTag","cta","carouselShare","services","audiences","rules","media","videoStyle","formal","formats","postDays","projects","reviews","offerShare","offerFor","offerLink","assets","linkedinProfile","goal","projectYears"];
+const FIELDS=["type","name","what","audience","scope","location","ticket","currency","freq","cycle","ideal","offer","lead","dest","prefix","keyword","keywordReward","questions","facts","events","capacity","start","language","country","closedDays","closedDates","mode","unconfirmed","postTime","utmTag","cta","carouselShare","services","audiences","rules","media","videoStyle","formal","formats","postDays","projects","reviews","offerShare","offerFor","offerLink","assets","linkedinProfile","goal","projectYears","dayPosts","pastDays","firstPostDate"];
 
 function nextMonday(){const d=new Date();d.setHours(0,0,0,0);const add=(8-d.getDay())%7||7;d.setDate(d.getDate()+add);return iso(d)}
 function iso(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
@@ -231,7 +231,7 @@ function daysForYear(code,year,p){
   p=p||{};const data=countryData(code);if(!data)return[];
   return data.days.map(day=>{
     const date=resolveDay(day.when,year);
-    return{id:day.id,date,name:day.name,en:day.en,cat:day.cat,imp:day.imp||1,mood:day.mood==="somber"||day.quiet?"somber":"celebratory",quiet:day.mood==="somber"||!!day.quiet,closed:day.closed||"",
+    return{id:day.id,group:day.group||"",date,name:day.name,en:day.en,cat:day.cat,imp:day.imp||1,mood:day.mood==="somber"||day.quiet?"somber":"celebratory",quiet:day.mood==="somber"||!!day.quiet,closed:day.closed||"",
       lead:day.lead||0,approx:!!day.approx,idea:ideaFor(day.idea,p),note:day.note||"",
       match:day.match||"",fits:dayFits(day,p),applies:p.type||p.audience?dayFits(day,p):true};
   }).filter(x=>x.date).sort((a,b)=>a.date-b.date);
@@ -248,7 +248,7 @@ function planDays(p,from,to){
   const byDate={};
   // religious days of a community get their own post: mixing "Ramadan Kareem" into a carnival post reads badly
   out.forEach(x=>{const k=iso(x.date)+(x.cat==="religious"?"-rel":"");(byDate[k]=byDate[k]||[]).push(x)});
-  const merged=Object.entries(byDate).map(([k,list])=>{
+  let merged=Object.entries(byDate).map(([k,list])=>{
     list.sort((a,b)=>(b.imp-a.imp)||((b.own?0:1)-(a.own?0:1)));
     // the country entry wins over an own event with the same date (same day, better data)
     const main=list[0];const rest=list.slice(1).filter(x=>x.name.toLowerCase()!==main.name.toLowerCase()&&!(x.own&&!main.own));
@@ -262,6 +262,16 @@ function planDays(p,from,to){
     return{...main,also:rest.map(x=>x.name),imp:Math.max(...list.map(x=>x.imp)),quiet:list.some(x=>x.quiet&&x.imp>=main.imp)||main.quiet,
       lead:0,postDate:post,closedOnDay,greeting:closedOnDay};
   }).filter(Boolean);
+  /* B2B only (K, 2026-12-07): days of one season (group, e.g. Christmas Eve + Christmas Day, New Year's Eve + New Year's Day)
+     that fall within 3 days of each other become ONE post. It goes out on the most important day (earliest on a tie)
+     and its greeting covers the other days too (also_that_day), so the day is addressed without posts back to back.
+     Consumer businesses such as restaurants keep every day. */
+  if(p.audience==="b2b"){const gone=new Set();
+    merged.filter(x=>x.group).sort((a,b)=>a.date-b.date).forEach(x=>{if(gone.has(x))return;
+      const mates=merged.filter(y=>y!==x&&!gone.has(y)&&y.group===x.group&&Math.abs(y.date-x.date)<=3*864e5);if(!mates.length)return;
+      const all=[x,...mates];const keep=all.slice().sort((a,b)=>b.imp-a.imp||a.date-b.date)[0];
+      all.filter(y=>y!==keep).forEach(y=>{gone.add(y);keep.also=[...keep.also,y.name,...y.also]})});
+    merged=merged.filter(x=>!gone.has(x))}
   return merged.filter(x=>x&&x.date>=from&&x.date<=to).sort((a,b)=>a.postDate-b.postDate||b.imp-a.imp);
 }
 function slug(s){return String(s||"").replace(/['’]/g,"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ß/g,"ss").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40)}
@@ -277,6 +287,11 @@ function trackLink(p,dateISO,what,channel,dest){
   const q="utm_source="+(channel||"social")+"&utm_medium=social&utm_campaign="+slug(what)+"&utm_content="+dateISO+"_"+postTime(p)+"&utm_term=w"+String(isoWeek(d).week).padStart(2,"0")+(p.utmTag?"&utm_id="+encodeURIComponent(slug(p.utmTag)):"");
   return dest+(dest.includes("?")?"&":"?")+q;
 }
+/* K (2026-12-07): an important day that has just passed still gets a post ("the day is over, but its spirit stays"),
+   so the local culture is honoured. Only within pastDays days (default 3, 0 = off), otherwise it reads odd.
+   firstPostDate: the earliest date a post can go out (e.g. tomorrow, so there is time to review it). */
+function pastDays(p){const v=p.pastDays;if(v==null||v==="")return 3;const n=Math.round(+v);return isFinite(n)?clamp(n,0,14):3}
+function firstPost(p,start){const f=parseISO(p.firstPostDate);return f&&f>start?f:new Date(start)}
 function sameName(own,day){const a=own.toLowerCase();return [day.name,day.en].some(n=>{n=String(n).toLowerCase();return a.includes(n)||n.includes(a)})}
 function buildPlan(p){
   p={...p};["questions","facts","events"].forEach(k=>{if(Array.isArray(p[k]))p[k]=p[k].join("\n")});
@@ -295,7 +310,14 @@ function buildPlan(p){
   const chOrder=sel.slice().sort((a,b)=>channelWeight(b,p,c)-channelWeight(a,p,c));
   const mode=["days","both"].includes(p.mode)?p.mode:"growth";
   const planEnd=new Date(start);planEnd.setDate(planEnd.getDate()+52*7-1);
-  const dayList=planDays(p,start,planEnd);const cdsAll=closedDateSet(p);
+  const cdsAll=closedDateSet(p);
+  /* days before the first post date: a post that says the day has passed, on the first open day, if that is within pastDays of the day */
+  const fp=firstPost(p,start),win=pastDays(p),pastFrom=new Date(start);pastFrom.setDate(pastFrom.getDate()-win);
+  const dayList=planDays(p,pastFrom,planEnd).filter(x=>{if(x.postDate>=fp)return true;
+    if(!win||!(x.imp>=2||x.own))return false;
+    const pd=new Date(fp);for(let k=0;k<7&&isClosed(p,pd,cdsAll);k++)pd.setDate(pd.getDate()+1);
+    if(Math.round((pd-x.date)/864e5)>win||pd>planEnd)return false;
+    Object.assign(x,{postDate:pd,passed:true,greeting:false,closedOnDay:false});return true});
   const somber=p.country?[start.getFullYear(),planEnd.getFullYear()].filter((y,i,a)=>a.indexOf(y)===i).flatMap(y=>daysForYear(p.country,y,{})).filter(x=>x.quiet&&x.date>=start&&x.date<=planEnd):[];
   const usedDays=new Set();
   const qs=(p.questions||"").split("\n").map(s=>s.trim()).filter(Boolean);
@@ -331,7 +353,10 @@ function buildPlan(p){
     let wkDays=dayList.filter(x=>x.postDate>=d&&x.postDate<=end&&!usedDays.has(x.id+iso(x.date)));
     if(mode==="growth")wkDays=[];
     let dropped=[];
-    if(mode==="both"){
+    /* profile dayPosts:"extra" (K, 2026-12-07): important-day posts come on top of the weekly total, none is merged or dropped */
+    const extraDays=String(p.dayPosts||"").toLowerCase()==="extra";
+    if(mode==="both"&&extraDays)wkDays=wkDays.filter(x=>!x.quiet);
+    else if(mode==="both"){
       wkDays=wkDays.filter(x=>!x.quiet);
       /* B2B only (K, 2026-12-02): holiday posts on days next to each other (Christmas Eve and Christmas Day) become one,
          and the free slot goes to a lead post. Consumer businesses such as restaurants keep every holiday post. */
@@ -349,7 +374,7 @@ function buildPlan(p){
       wkDays=ranked.slice(0,room).sort((a,b)=>a.postDate-b.postDate);
     }
     wkDays.forEach(x=>usedDays.add(x.id+iso(x.date)));
-    const growthCount=mode==="days"?0:mode==="both"?Math.max(0,count-wkDays.length):count;
+    const growthCount=mode==="days"?0:mode==="both"&&!extraDays?Math.max(0,count-wkDays.length):count;
     // weights for this week
     const w={...mix};
     if(peak){w.offer*=1.7;w.proof*=1.1;w.problem*=.8}
@@ -415,7 +440,7 @@ function buildPlan(p){
       const cta=x.greeting?mainCta(p)+", soon (no 'today' or 'now', no offer)":listOf(p.offerFor).length?mainCta(p):ctaLine(p,L);
       posts.push({id:pid,type:"day",format:"",primary:"",also:[],topic,hook,cta,code:null,date:iso(x.postDate),speakTo:audiences.length?audiences.join(" / "):undefined,
         day:{id:x.id,name:x.name,en:x.en,label:label,date:iso(x.date),cat:x.cat,imp:x.imp,quiet:x.quiet,closed:x.closed,idea:x.idea,approx:x.approx,
-          also:x.also,closedOnDay:x.closedOnDay,own:!!x.own,note:x.note,greeting:!!x.greeting}});
+          also:x.also,closedOnDay:x.closedOnDay,own:!!x.own,note:x.note,greeting:!!x.greeting,passed:!!x.passed}});
     });
     /* Format mix (K, 2026-12-01): by default videos and carousels only, 1 carousel for every 2 videos (carouselShare 1/3),
        counted over every post of the week, important-day posts included. Carousels go to the types that suit slides best
@@ -467,6 +492,12 @@ function buildPlan(p){
   const totals={};TKEYS.forEach(k=>totals[k]=0);weeks.forEach(w=>w.posts.forEach(x=>totals[x.type]++));
   const total=weeks.reduce((s,w)=>s+w.count,0);
   totals.day=weeks.reduce((s,w)=>s+w.posts.filter(x=>x.type==="day").length,0);
+  /* K (2026-12-07): day posts must not all repeat the same message. Each day post gets its own service,
+     the ones lead posts use least first, so every greeting leads to something different. */
+  {const svc=serviceList(p),all=weeks.flatMap(w=>w.posts),use={};svc.forEach(s=>use[s]=0);
+    all.forEach(x=>{if(!x.day&&x.service in use)use[x.service]++});
+    const order=svc.slice().sort((a,b)=>use[a]-use[b]||svc.indexOf(a)-svc.indexOf(b));
+    if(order.length)all.filter(x=>x.day&&!x.service&&!x.day.quiet).forEach((x,k)=>{x.dayService=order[k%order.length]})}
   return{c,rec,cap,n,mix,weeks,months,totals,total,chOrder,arch:archetype(c,p),mode,days:dayList,noPromo:somber};
 }
 const LANG={
@@ -484,7 +515,7 @@ const LANG={
     hook:{problem:(t,p,i)=>"For "+i+": "+t,proof:(t)=>t,process:(t)=>"“"+t+"” Here's exactly how it works.",objection:(t)=>"“"+t+"” The honest answer.",offer:(t,p)=>(p.scope==="local"&&p.location?p.location+": ":"")+t},
     cta:{keyword:(c,k,o)=>"Comment “"+k+"” and we send you: "+o,link:(c,k,o)=>"Link in Bio: "+o},
     dayName:x=>x.en&&x.en!==x.name?x.en+" ("+x.name+")":x.name,
-    dayHook:(n,x,p)=>x.quiet?n+": a quiet day. A short, respectful note.":x.greeting?"Happy "+(x.en||x.name):n+" is today"+(p.scope==="local"&&p.location?" in "+p.location:""),
+    dayHook:(n,x,p)=>x.quiet?n+": a quiet day. A short, respectful note.":x.passed?(x.en||x.name)+" is over, but its spirit stays":x.greeting?"Happy "+(x.en||x.name):n+" is today"+(p.scope==="local"&&p.location?" in "+p.location:""),
     quietCta:"Opening hours: Link in Bio",
     offerTodo:"[offer: needs client input]",
     greetCta:"Festive greeting only: no offer, no call to order",
@@ -498,7 +529,7 @@ const LANG={
     hook:{problem:(t,p,i)=>"Für alle, die das kennen: "+t,proof:(t)=>t,process:(t)=>"„"+t+"“ So läuft es ab.",objection:(t)=>"„"+t+"“ Die ehrliche Antwort.",offer:(t,p)=>(p.scope==="local"&&p.location?p.location+": ":"")+t},
     cta:{keyword:(c,k,o)=>"Kommentiere „"+k+"“ und wir schicken dir: "+o,link:(c,k,o)=>"Link in Bio: "+o},
     dayName:x=>x.en&&x.en!==x.name?x.name+" / "+x.en:x.name,
-    dayHook:(n,x,p)=>x.quiet?n+": ein stiller Tag. Kurz und respektvoll.":x.greeting?"Frohe Grüße zu "+x.name:x.name+" ist heute"+(p.scope==="local"&&p.location?" in "+p.location:""),
+    dayHook:(n,x,p)=>x.quiet?n+": ein stiller Tag. Kurz und respektvoll.":x.passed?x.name+" ist vorbei, aber das Gefühl bleibt":x.greeting?"Frohe Grüße zu "+x.name:x.name+" ist heute"+(p.scope==="local"&&p.location?" in "+p.location:""),
     quietCta:"Öffnungszeiten: Link in Bio",
     offerTodo:"[Angebot: needs client input]",
     greetCta:"Nur ein festlicher Gruß: kein Angebot, kein Aufruf zum Bestellen",
@@ -598,9 +629,9 @@ function briefsFor(p,weeks){
   return weeks.flatMap(w=>w.posts.map(x=>({id:x.id,week:w.wn,dates:fmtDay(w.start)+"-"+fmtDay(w.end),season:w.season,event:w.events.map(e=>e.label).join(", ")||undefined,
     type:x.type,type_job:x.type==="offer"&&noOffer(p)?"Invites the first step (the call to action) directly":TYPES[x.type].job,format:x.format,channel:CHANNELS[x.primary],
     channels:[x.primary,...x.also].map(c=>CHANNELS[c]),speak_to:x.speakTo||undefined,service:x.service||undefined,project:projectForPrompt(p,x.project)||undefined,review:x.review||undefined,topic:x.topic,cta:x.cta,post_on:x.date?WD_LONG[parseISO(x.date).getDay()]+" "+x.date:undefined,
-    ...(x.day?{day:x.day.label||x.day.name,day_idea:x.day.idea||undefined,also_that_day:x.day.also.length?x.day.also:undefined,
-      tone:x.day.quiet?"quiet":x.day.greeting?"greeting":"normal",
-      note:[x.day.greeting?"Festive greeting: no offer, no discount. Do not mention opening hours, or whether the business is open or closed. End with the call to action without 'today' or 'now'.":"",
+    ...(x.day?{day:x.day.label||x.day.name,day_idea:x.day.idea||undefined,also_that_day:x.day.also.length?x.day.also:undefined,day_service:x.dayService||undefined,
+      tone:x.day.quiet?"quiet":x.day.passed?"passed":x.day.greeting?"greeting":"normal",
+      note:[x.day.passed?"This day was on "+wdDate(x.day.date)+" and is already over when the post goes out. Say so warmly (for example 'Nikolaus ist vorbei, aber ...': the day is over, but its spirit stays) and honour the day. Never write as if it is today.":"",x.day.greeting?"Festive greeting: no offer, no discount. Do not mention opening hours, or whether the business is open or closed. End with the call to action without 'today' or 'now'.":"",
         !x.day.closedOnDay&&x.day.closed==="most"?"Public holiday: do not mention opening hours or whether the business is open that day.":"",
         x.day.approx?"The exact date can shift by a day: don't print the date.":"",x.day.note].filter(Boolean).join(" ")||undefined}:{})})));
 }
@@ -660,6 +691,11 @@ function promptFor(p,weeks,shots){
 "- Write correct, natural grammar in the post language.",
 "- Posts of type 'day' are tied to an important day. Build the post around that day and the business: one clear reason to buy, book or visit because of the day. Mention the day in the hook. Respect the 'note' field.",
 "- The post goes live on 'post_on', the day itself. Write from that moment and never describe it as a different weekday.",
+"- Every post with a 'day' (an important day), except tone 'passed', opens with a plain greeting for that day: the hook and the first line say only the greeting (for example 'Frohe Weihnachten' or 'Happy Diwali'), with no selling, problem or question. The rest of the post can follow its usual job after that.",
+"- If tone is 'passed': the day has just passed. The hook and the first line say that the day is over but its spirit (or its feeling) stays, in natural words, never as if it were today. Then the post does its usual job with the call to action.",
+"- A 'day' post with 'also_that_day' covers those days too: its greeting names each of them (for example 'Guten Rutsch und ein frohes neues Jahr'), so no separate post is needed.",
+"- A 'day' post with 'day_service': after the greeting, link the day to that one service in one or two sentences, using only CONFIRMED FACTS that belong to it. Do not use facts of other services, so the month's day posts don't repeat each other.",
+"- 'day' posts never contain [placeholders] and never give year-in-review numbers (projects this year, applications filed) unless CONFIRMED FACTS list them. If a fact is missing, leave the line out.",
 "- If tone is 'greeting': a warm festive greeting from the business. No offer, no discount, no opening hours. It still ends with the call to action, worded without 'today' or 'now' (for example 'Come by soon').",
 "- For religious days of a community (Ramadan, Eid, Hanukkah, Lunar New Year): a respectful greeting first; only make an offer if it fits naturally. Don't make claims about the business's link to that community unless CONFIRMED FACTS say so.",
 "- Only state facts from CONFIRMED FACTS. Never invent prices, numbers, times, delivery areas, ingredients, certifications (such as halal or vegan), awards, client names or reviews. Where any other fact, review or photo is needed, write a placeholder in [square brackets] for the business to fill in.",
@@ -800,7 +836,8 @@ function verifyScripts(p,plan,weekNums,scripts,shots){
     if(x.day&&x.day.greeting){if(/(rabatt|discount|gratis|kostenlos|free|%|deal|sale)/i.test(spokenAll))add(x.id,"warn","greeting","Greeting post, but it makes an offer");
       if(/\b(heute|jetzt|today|now|tonight|heute abend)\b/i.test(String(s.cta||"")))add(x.id,"error","greeting","Call to action on a closed day says 'today' or 'now'")}
     else if(x.day&&x.day.quiet){if(/(rabatt|discount|gratis|free|%|angebot|deal|sale)/i.test(all.replace(/\[[^\]]*\]/g," ")))add(x.id,"warn","quiet-day","Sales language on a quiet day ("+x.day.name+")")}
-    else if(x.day&&!new RegExp(escRe(x.day.name.split(/[ /(]/)[0])+"|"+escRe((x.day.en||"").split(/[ /(]/)[0]),"i").test(all))add(x.id,"warn","day-missing","The post doesn't mention "+x.day.name);
+    else if(x.day&&x.day.passed&&/\b(heute ist|ist heute|frohe[nrs]? |fröhliche[nrs]? |happy |today is)/i.test(String(s.hook||"")+" "+String(s.hook_en||"")))add(x.id,"warn","passed-day","Post for a day that has passed reads as if the day is today");
+    else if(x.day&&!new RegExp(escRe(x.day.name.split(/[ /(-]/)[0])+"|"+escRe((x.day.en||"").split(/[ /(]/)[0]),"i").test(all))add(x.id,"warn","day-missing","The post doesn't mention "+x.day.name);
     if(needs&&!(x.day&&(x.day.quiet||x.day.greeting))&&!all.includes(needs))add(x.id,"error","cta","Comment keyword '"+needs+"' is missing");
     if(String(p.keywordReward||"").trim()&&key&&all.includes(key)){const rw=String(p.keywordReward).toLowerCase().match(/[\p{L}]{6,}/gu)||[];
       if(rw.length&&!rw.some(w=>String(s.caption).toLowerCase().includes(w)))add(x.id,"warn","cta","Asks for the comment '"+key+"' but the caption doesn't say what people get ("+String(p.keywordReward).slice(0,50)+")")}
@@ -844,7 +881,7 @@ function verifyScripts(p,plan,weekNums,scripts,shots){
       if(!n)add(x.id,"warn","format","Carousel without numbered slides");else if(n<5||n>7)add(x.id,"warn","format","Carousel has "+n+" slides (5 to 7 wanted)")}
     if(x.format==="Short video"&&!/\[[^\]]+\]/.test(s.script))add(x.id,"warn","format","Video script has no [shot] notes");
     if(x.format==="Short video"&&videoStyle(p)==="text"){const cards=(String(s.script).match(/on-screen\s*:/gi)||[]).length;if(cards<4||cards>9)add(x.id,"warn","format","Text video has "+cards+" on-screen cards (5 to 8 wanted)")}
-    else if(x.format==="Short video"&&(spoken<35||spoken>120))add(x.id,"warn","length","Video has "+spoken+" spoken words. 20 to 45 seconds is about 50 to 110 words.");
+    else if(x.format==="Short video"&&(spoken<(x.day&&x.day.greeting?25:35)||spoken>120))add(x.id,"warn","length","Video has "+spoken+" spoken words. 20 to 45 seconds is about 50 to 110 words"+(x.day&&x.day.greeting?" (a short greeting can be 15 to 20 seconds)":"")+".");
     const ph=(all.match(/\[[^\]]*\]/g)||[]).filter(b=>!/shot|szene|bild|foto|photo|clip|kamera|camera|slide|folie|on-screen|einblendung|text|close|nahaufnahme|schnitt/i.test(b));
     if(ph.length)add(x.id,"info","placeholders",ph.length+" placeholder(s) to fill in: "+ph.slice(0,3).join(" "));
   });
@@ -924,7 +961,7 @@ function clientMarkdown(p,plan,weeks,scripts,shots){
   if(!nOffer&&!ph.size)L.push("Nothing open.");
   L.push("");
   L.push("## Overview");L.push("");L.push("| Date | Post | Format |");L.push("|---|---|---|");
-  posts.forEach(x=>L.push("| "+wd(x.date)+" | "+topic(x)+(x.day&&x.day.greeting?" (greeting)":"")+(waits(x)?" · waiting on offer":"")+" | "+x.format+" |"));L.push("");
+  posts.forEach(x=>L.push("| "+wd(x.date)+" | "+topic(x)+(x.day&&x.day.passed?" (day just passed)":x.day&&x.day.greeting?" (greeting)":"")+(waits(x)?" · waiting on offer":"")+" | "+x.format+" |"));L.push("");
   weeks.forEach((w,i)=>{L.push("## Week "+(i+1)+": "+fmtDay(w.start)+" to "+fmtDay(w.end));L.push("");
     w.posts.forEach(x=>{const s=by[x.id];
       L.push("### "+wd(x.date)+" · "+topic(x)+" · "+x.format);L.push("");
@@ -956,6 +993,26 @@ function clientMarkdown(p,plan,weeks,scripts,shots){
   }
   return L.join("\n")+"\n";
 }
+/* Review version (K, 2026-12-07): before anything is designed, the owner of the plan reviews only the main post of each idea,
+   in English: what it is, the hook, the script and the call to action. No channel captions, no links, no checks. */
+function reviewMarkdown(p,plan,weeks,scripts){
+  const by=Object.fromEntries((scripts||[]).map(s=>[s.id,s]));const bi=bilingual(p);
+  const wd=s=>{const d=parseISO(s);return WEEKDAYS[d.getDay()]+" "+fmtDay(d)};
+  const posts=weeks.flatMap(w=>w.posts);const first=weeks[0].start,last=weeks[weeks.length-1].end;
+  const kind=x=>x.day?(x.day.quiet?"quiet":x.day.passed?"day just passed ("+wd(x.day.date)+"), with offer":x.day.greeting?"greeting only, no offer":"with offer"):typeLabel(x.type,p);
+  const L=[];
+  L.push("# "+(p.name||"Plan")+": post ideas for review, "+fmtDay(first)+" to "+fmtDay(last)+" "+last.getFullYear());L.push("");
+  L.push(posts.length+" posts. Only the main post is shown"+(bi?", in English (the posts themselves are in "+customerLanguage(p)+")":"")+". Captions, channel versions and links are made after the ideas are approved.");L.push("");
+  L.push("| # | Post on | Day | Format | Kind |");L.push("|---|---|---|---|---|");
+  posts.forEach((x,i)=>L.push("| "+(i+1)+" | "+wd(x.date)+" | "+(x.day?(x.day.en||x.day.name)+(x.day.also&&x.day.also.length?" + "+x.day.also.join(", "):""):typeLabel(x.type,p))+" | "+x.format+" | "+kind(x)+" |"));L.push("");
+  posts.forEach((x,i)=>{const s=by[x.id];
+    L.push("## "+(i+1)+". "+wd(x.date)+": "+(x.day?(x.day.en||x.day.name):typeLabel(x.type,p))+" ("+x.format+")");L.push("");
+    if(!s){L.push("_No script yet._");L.push("");return}
+    L.push("**Hook:** "+(bi?(s.hook_en||s.hook)+" _("+s.hook+")_":s.hook));L.push("");
+    String(bi?(s.script_en||s.script):s.script).split("\n").filter(t=>t.trim()).forEach(t=>L.push("- "+t.trim()));L.push("");
+    L.push("**Call to action:** "+(bi?(s.cta_en||s.cta):s.cta));L.push("")});
+  return L.join("\n");
+}
 function reportMarkdown(p,plan,weeks,scripts,checks,shots){
   const by=Object.fromEntries((scripts||[]).map(s=>[s.id,s]));const bi=bilingual(p);
   const wd=s=>{const d=parseISO(s);return WEEKDAYS[d.getDay()]+" "+fmtDay(d)};
@@ -967,7 +1024,7 @@ function reportMarkdown(p,plan,weeks,scripts,checks,shots){
     (p.goal?"Goal: "+p.goal+". ":"")+(p.country?"Country: "+((countryData(p.country)||{}).en||p.country)+". ":"")+"Customer language: "+customerLanguage(p)+" (everything else in English). "+posts.length+" posts. Every post goes out on the date shown.");
   L.push("");
   L.push("| Post | Publish on | "+(plan.mode==="growth"?"Type":"Day")+" | Kind | Format |");L.push("|---|---|---|---|---|");
-  posts.forEach(x=>L.push("| "+x.id+" | "+wd(x.date)+" "+postTime(p).replace(/(\d\d)(\d\d)/,"$1:$2")+" | "+(x.day?(x.day.label||x.day.name):typeLabel(x.type,p))+" | "+(x.day?(x.day.quiet?"quiet":x.day.greeting?"greeting, no offer":"offer"):"lead post")+" | "+x.format+" |"));
+  posts.forEach(x=>L.push("| "+x.id+" | "+wd(x.date)+" "+postTime(p).replace(/(\d\d)(\d\d)/,"$1:$2")+" | "+(x.day?(x.day.label||x.day.name):typeLabel(x.type,p))+" | "+(x.day?(x.day.quiet?"quiet":x.day.passed?"day just passed, offer":x.day.greeting?"greeting, no offer":"offer"):"lead post")+" | "+x.format+" |"));
   if(shots&&shots.shots){
     L.push("");L.push(mediaMode(p)==="archive"?"## Material list for "+wd(iso(first))+" onwards ("+shots.shots.filter(x=>x.source==="have").length+" files we have, "+shots.shots.filter(x=>x.source==="make").length+" graphics to make, "+shots.shots.filter(x=>x.source==="ask").length+" to ask the business for)":"## Shot list: film everything in one visit before "+wd(iso(first))+" (in the month before)");L.push("");
     {const today=new Date();today.setHours(0,0,0,0);if(first<today&&mediaMode(p)!=="archive"){L.push("> **Warning: the filming date has passed.** This month's posts start "+wd(iso(first))+", so there is no time for one visit before the month. Film as early as possible and post the first weeks late, or plan next month instead.");L.push("")}}
@@ -1028,6 +1085,6 @@ function planToJSON(p,plan,only){
 }
 return {channelCaption,channelNote,NO_LINK_CH,typeLabel,noOffer,isFormal,videoStyle,mediaMode,MONTHS,TYPES,TKEYS,CHANNELS,PRESETS,TYPE_DEFAULTS,PRESET_TYPE,FIELDS,CH_ROLE,
   nextMonday,iso,parseISO,fmtDay,clamp,consideration,archetype,channelWeight,buildPlan,flags,
-  promptFor,briefsFor,parseScripts,verifyScripts,verifyPlan,planToJSON,lang,bilingual,customerLanguage,mainCta,AI_GUARD,AI_LIMITS,limitProfile,profilePromptFor,clientMarkdown,carouselShare,selectWeeks,reportMarkdown,postTime,shotPromptFor,parseShots,verifyShots,trackLink,isoWeek,needsInput,closedDateSet,isClosed,
+  promptFor,briefsFor,parseScripts,verifyScripts,verifyPlan,planToJSON,lang,bilingual,customerLanguage,mainCta,AI_GUARD,AI_LIMITS,limitProfile,profilePromptFor,clientMarkdown,reviewMarkdown,carouselShare,selectWeeks,reportMarkdown,postTime,shotPromptFor,parseShots,verifyShots,trackLink,isoWeek,needsInput,closedDateSet,isClosed,
   registerCountry,countryData,countries,easterSunday,resolveDay,daysForYear,planDays,closedDays,WEEKDAYS};
 });

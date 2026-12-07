@@ -9,7 +9,7 @@ const DE={
   code:"DE",name:"Deutschland",en:"Germany",language:"Deutsch",
   days:[
   // Public holidays
-  {id:"neujahr",name:"Neujahr",en:"New Year's Day",cat:"public",when:{fixed:[1,1]},fit:["all"],imp:3,closed:"most",idea:"New year, fresh start; for food: the hangover meal"},
+  {id:"neujahr",group:"newyear",name:"Neujahr",en:"New Year's Day",cat:"public",when:{fixed:[1,1]},fit:["all"],imp:3,closed:"most",idea:"New year, fresh start; for food: the hangover meal"},
   {id:"karfreitag",name:"Karfreitag",en:"Good Friday",cat:"public",when:{easter:-2},fit:["all"],imp:2,mood:"somber",closed:"most",idea:"Silent holiday: no party or sales tone. Opening hours only, or skip"},
   {id:"ostersonntag",name:"Ostersonntag",en:"Easter Sunday",cat:"religious",when:{easter:0},fit:["all"],imp:3,closed:"most",idea:"Easter greetings, family time, Easter specials"},
   {id:"ostermontag",name:"Ostermontag",en:"Easter Monday",cat:"public",when:{easter:1},fit:["b2c"],imp:2,closed:"most",idea:"Long weekend, lazy day, no cooking"},
@@ -18,8 +18,8 @@ const DE={
   {id:"pfingstsonntag",name:"Pfingstsonntag",en:"Whit Sunday",cat:"religious",when:{easter:49},fit:["b2c"],imp:1,closed:"most",idea:"Long weekend"},
   {id:"pfingstmontag",name:"Pfingstmontag",en:"Whit Monday",cat:"public",when:{easter:50},fit:["b2c"],imp:2,closed:"most",idea:"Long weekend, day trips"},
   {id:"einheit",name:"Tag der Deutschen Einheit",en:"German Unity Day",cat:"public",when:{fixed:[10,3]},fit:["all"],imp:2,closed:"most",idea:"Day off; keep it light and local"},
-  {id:"weihnachten-1",name:"1. Weihnachtstag",en:"Christmas Day",cat:"public",when:{fixed:[12,25]},fit:["all"],imp:3,closed:"most",idea:"Christmas greetings, thank customers"},
-  {id:"weihnachten-2",name:"2. Weihnachtstag",en:"Boxing Day",cat:"public",when:{fixed:[12,26]},fit:["b2c"],imp:2,closed:"most",idea:"Too much family food: something different"},
+  {id:"weihnachten-1",group:"christmas",name:"1. Weihnachtstag",en:"Christmas Day",cat:"public",when:{fixed:[12,25]},fit:["all"],imp:3,closed:"most",idea:"Christmas greetings, thank customers"},
+  {id:"weihnachten-2",group:"christmas",name:"2. Weihnachtstag",en:"Boxing Day",cat:"public",when:{fixed:[12,26]},fit:["b2c"],imp:2,closed:"most",idea:"Too much family food: something different"},
   {id:"frauentag",name:"Internationaler Frauentag",en:"International Women's Day",cat:"awareness",when:{fixed:[3,8]},fit:["all"],imp:2,idea:"Show the women in your team or customers."},
   {id:"weltkindertag",name:"Weltkindertag",en:"World Children's Day",cat:"awareness",when:{fixed:[9,20]},fit:["b2c"],imp:1,idea:"Family offer, kids' menu"},
   // Cultural and seasonal
@@ -39,13 +39,15 @@ const DE={
   {id:"halloween",name:"Halloween",en:"Halloween",cat:"popculture",when:{fixed:[10,31]},fit:["food","retail","b2c"],imp:2,idea:"Costumes, spooky specials, kids"},
   {id:"st-martin",name:"St. Martin",en:"St Martin's Day",cat:"cultural",when:{fixed:[11,11]},fit:["food","b2c"],imp:1,idea:"Lantern walks, goose, sharing"},
   {id:"karneval-start",name:"Karnevalsauftakt 11.11.",en:"Carnival season opens",cat:"cultural",when:{fixed:[11,11]},fit:["food"],imp:1,idea:"11:11 on 11.11; big in Cologne, Düsseldorf, Mainz"},
-  {id:"advent-1",name:"1. Advent",en:"First Sunday of Advent",cat:"cultural",when:{weekdayBefore:[12,25,0],off:-21},fit:["b2c"],imp:2,idea:"Christmas season starts, markets open"},
-  {id:"nikolaus",name:"Nikolaus",en:"St Nicholas Day",cat:"cultural",when:{fixed:[12,6]},fit:["b2c"],imp:2,lead:1,idea:"Something small in the boot"},
-  {id:"advent-2",name:"2. Advent",en:"Second Sunday of Advent",cat:"cultural",when:{weekdayBefore:[12,25,0],off:-14},fit:["food","retail"],imp:1,idea:"Christmas countdown"},
-  {id:"advent-3",name:"3. Advent",en:"Third Sunday of Advent",cat:"cultural",when:{weekdayBefore:[12,25,0],off:-7},fit:["food","retail"],imp:1,idea:"Christmas countdown, gift deadline"},
-  {id:"advent-4",name:"4. Advent",en:"Fourth Sunday of Advent",cat:"cultural",when:{weekdayBefore:[12,25,0]},fit:["food","retail"],imp:1,idea:"Last weekend before Christmas"},
-  {id:"heiligabend",name:"Heiligabend",en:"Christmas Eve",cat:"cultural",when:{fixed:[12,24]},fit:["all"],imp:3,lead:2,closed:"some",idea:"Christmas greetings, thank customers and partners for the year; for retail: shops close around 14:00"},
-  {id:"silvester",name:"Silvester",en:"New Year's Eve",cat:"cultural",when:{fixed:[12,31]},fit:["b2c"],imp:3,lead:2,idea:"Party at home, pre-orders, last chance of the year"},
+  {id:"winteranfang",name:"Winteranfang",en:"First day of winter",cat:"cultural",when:{fixed:[12,21]},fit:["b2c"],imp:1,approx:true,idea:"Longest night of the year; for food: late-night food, warm comfort food"},
+  {id:"ugly-sweater-day",name:"Ugly Christmas Sweater Day",en:"Ugly Christmas Sweater Day",cat:"popculture",when:{nth:[12,5,3]},fit:["food","retail"],imp:1,idea:"Fun day for the ugliest Christmas jumper: team in sweaters, ask followers to show theirs"},
+  {id:"advent-1",name:"1. Advent",en:"First Sunday of Advent",cat:"cultural",when:{weekdayBefore:[12,25,0],off:-21},fit:["all"],imp:2,idea:"Christmas season starts, markets open"},
+  {id:"nikolaus",name:"Nikolaus",en:"St Nicholas Day",cat:"cultural",when:{fixed:[12,6]},fit:["all"],imp:2,lead:1,idea:"A small surprise; for B2B: a short seasonal greeting"},
+  {id:"advent-2",name:"2. Advent",en:"Second Sunday of Advent",cat:"cultural",when:{weekdayBefore:[12,25,0],off:-14},fit:["all"],imp:1,idea:"Christmas countdown"},
+  {id:"advent-3",name:"3. Advent",en:"Third Sunday of Advent",cat:"cultural",when:{weekdayBefore:[12,25,0],off:-7},fit:["all"],imp:1,idea:"Christmas countdown, gift deadline"},
+  {id:"advent-4",name:"4. Advent",en:"Fourth Sunday of Advent",cat:"cultural",when:{weekdayBefore:[12,25,0]},fit:["all"],imp:1,idea:"Last weekend before Christmas"},
+  {id:"heiligabend",group:"christmas",name:"Heiligabend",en:"Christmas Eve",cat:"cultural",when:{fixed:[12,24]},fit:["all"],imp:3,lead:2,closed:"some",idea:"Christmas greetings, thank customers and partners for the year; for retail: shops close around 14:00"},
+  {id:"silvester",group:"newyear",name:"Silvester",en:"New Year's Eve",cat:"cultural",when:{fixed:[12,31]},fit:["all"],imp:3,lead:2,idea:"Look back on the year and thank people; for food and retail: party at home, pre-orders, last chance of the year"},
   // Shopping and business
   {id:"black-friday",name:"Black Friday",en:"Black Friday",cat:"shopping",when:{nth:[11,4,4],off:1},fit:["retail","food","b2c","it"],imp:3,lead:3,idea:"Biggest discount day; Black Week deals"},
   {id:"cyber-monday",name:"Cyber Monday",en:"Cyber Monday",cat:"shopping",when:{nth:[11,4,4],off:4},fit:["retail","it"],imp:2,idea:"Online deals"},
@@ -79,8 +81,10 @@ const DE={
   {id:"eid-al-fitr",name:"Zuckerfest (Eid al-Fitr)",en:"Eid al-Fitr",cat:"religious",when:{dates:{"2026":"03-20","2027":"03-10","2028":"02-27","2029":"02-15"}},fit:["food","retail","b2c"],imp:2,approx:true,idea:"End of Ramadan: family celebrations, sweets, gifts"},
   {id:"eid-al-adha",name:"Opferfest (Eid al-Adha)",en:"Eid al-Adha",cat:"religious",when:{dates:{"2026":"05-27","2027":"05-16","2028":"05-05","2029":"04-24"}},fit:["food","retail"],imp:1,approx:true,idea:"Respectful greeting"},
   {id:"chinese-new-year",name:"Chinesisches Neujahr",en:"Lunar New Year",cat:"cultural",when:{dates:{"2026":"02-17","2027":"02-06","2028":"01-26","2029":"02-13"}},match:"chin|asia|wok|sushi|vietnam|thai|korea|dim sum|ramen",fit:["food","retail"],imp:1,idea:"Only if it fits your business or customers"},
-  // Sports (dates vary; verify each year)
+  // Sports (dates vary; verify each year; the darts world championship needs its dates added every year)
   {id:"bundesliga-start",name:"Bundesliga-Start",en:"Bundesliga season starts",cat:"sports",when:{nth:[8,5,4]},fit:["food","retail"],imp:2,approx:true,idea:"Match-day snacks and delivery (check the real fixture date)"},
+  {id:"darts-wm-start",name:"Darts-WM-Start",en:"World Darts Championship starts",cat:"sports",when:{dates:{"2026":"12-11"}},fit:["food"],imp:1,idea:"Darts evenings at home or with friends start (until early January): food for the evening. Never claim the business shows the matches"},
+  {id:"darts-wm-finale",name:"Darts-WM-Finale",en:"World Darts Championship final",cat:"sports",when:{dates:{"2027":"01-03"}},fit:["food"],imp:2,idea:"Final night of the darts world championship: food for the evening at home or with friends. Never claim the business shows the matches"},
   {id:"dfb-pokal-finale",name:"DFB-Pokal-Finale",en:"German Cup final",cat:"sports",when:{nth:[5,6,-1]},fit:["food"],imp:1,approx:true,idea:"Final night: snacks and delivery (check the real date)"}
   ]
 };
