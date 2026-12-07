@@ -30,7 +30,7 @@ Commands (all print JSON to stdout; errors print {"error":...} and exit 1):
                                  One shot list for the month, grouped for a single filming visit.
                                  Run it first, then pass --shots shots.json to scripts and report
   report   --profile FILE --scripts FILE [--month 2026-12 | --weeks 1-4] --out FILE.md
-                                 Readable report (scripts, English, needs client input, checks). --for client: a clean version for the business owner,
+                                 Readable report (scripts, English, needs client input, checks). --for client: a clean version for the business owner; --for review: only the main post of each idea, in English, for review before anything is made;
                                  made only from the plan and the scripts
   csv      --profile FILE [--scripts FILE] [--month 2026-12 | --weeks 1-4] --out FILE
                                  Spreadsheet of the year (and scripts, if given)
@@ -68,6 +68,9 @@ const SCHEMA={
   postTime:"Scheduled publish time, e.g. \"16:00\" (default 16:00 for food, 09:00 otherwise). Goes into utm_content with the date.",
   utmTag:"Optional custom tag added to every tracking link as utm_id, e.g. \"winter-shoot\".",
   mode:"growth (default) | days (important-day posts only) | both",
+  dayPosts:"\"extra\": important-day posts come on top of the weekly total (none dropped). Default: they count inside it.",
+  pastDays:"An important day that has just passed still gets a post saying the day is over but its spirit stays, on the first open day, if that is at most this many days after it. Default 3, 0 = off.",
+  firstPostDate:"Earliest date a post can go out, YYYY-MM-DD (e.g. tomorrow, so there is time to review). Days before it count as passed (see pastDays).",
   offer:"Small risk-free first-step offer. \"none\" = confirmed: no offer, every post asks for the call to action only.",
   offerShare:"Share of lead posts that name the offer, 0 to 1 (default 1 = all). The rest ask for the call to action only.",
   services:"The business's services, one per line. Topics rotate through them when there are few customer questions.",
@@ -164,7 +167,7 @@ function summarizeChecks(checks){const c={error:0,warn:0,info:0};checks.forEach(
     let sc;try{const raw=JSON.parse(fs.readFileSync(o.scripts,"utf8"));sc=core.parseScripts(Array.isArray(raw)?raw:raw.scripts)}catch(e){fail("Can't read scripts: "+e.message)}
     const ids=new Set(sc.map(s=>s.id));const W=o.month||o.weeks?pick(plan,o):plan.weeks.filter(w=>w.posts.some(x=>ids.has(x.id)));
     const shots=loadShots(o);const checks=core.verifyScripts(p,plan,W.map(w=>+w.wn),sc,shots).concat(shots?core.verifyShots(plan,W,shots):[]);
-    fs.writeFileSync(o.out,o.for==='client'?core.clientMarkdown(p,plan,W,sc,shots):core.reportMarkdown(p,plan,W,sc,checks,shots));process.stdout.write(JSON.stringify({written:o.out,posts:W.reduce((n,w)=>n+w.posts.length,0),scripts:sc.length})+"\n");return}
+    fs.writeFileSync(o.out,o.for==='client'?core.clientMarkdown(p,plan,W,sc,shots):o.for==='review'?core.reviewMarkdown(p,plan,W,sc):core.reportMarkdown(p,plan,W,sc,checks,shots));process.stdout.write(JSON.stringify({written:o.out,posts:W.reduce((n,w)=>n+w.posts.length,0),scripts:sc.length})+"\n");return}
   if(cmd==="csv"){if(!o.out)fail("csv needs --out FILE");let sc=null;if(o.scripts){{const raw=JSON.parse(fs.readFileSync(o.scripts,"utf8"));sc=core.parseScripts(Array.isArray(raw)?raw:raw.scripts)}}
     const W=o.month||o.weeks?pick(plan,o):null;
     fs.writeFileSync(o.out,toCsv(p,plan,sc,W));process.stdout.write(JSON.stringify({written:o.out,rows:W?W.reduce((n,w)=>n+w.posts.length,0):plan.total})+"\n");return}
