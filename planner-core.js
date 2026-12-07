@@ -18,7 +18,8 @@ const CHANNELS={
 };
 const FORMAT_CH={
   "Short video":["instagram","tiktok","youtube","facebook","linkedin"],
-  "Carousel":["instagram","linkedin","facebook","pinterest"],
+  /* a carousel also goes to YouTube Shorts as a 9:16 slideshow video, and to LinkedIn as a PDF document */
+  "Carousel":["instagram","linkedin","facebook","pinterest","youtube"],
   "Photo post":["instagram","facebook","gbp","pinterest"],
   "Text post":["linkedin","facebook"],
   "Story":["instagram","facebook","whatsapp"]
@@ -791,17 +792,18 @@ function wc(s){return (String(s||"").match(/\S+/g)||[]).length}
 /* One caption, many channels: the AI writes {LINK} where the link goes and the tool fills in each channel's own tracked link.
    Instagram, TikTok and YouTube Shorts have no clickable links in posts, so they say "Link in Bio" and the link goes in the profile. */
 const NO_LINK_CH=["instagram","tiktok","youtube"];
+const NO_DM_CH=["gbp","youtube","linkedin"];
 function bioWord(p,ch){const de=/^(german|deutsch)/i.test(customerLanguage(p));return ch==="youtube"?(de?"Link im Kanal":"Link on our channel"):"Link in Bio"}
 function channelCaption(p,x,s,ch){
   const link=(x.links&&x.links[ch])||x.utm||"";let t=String((s&&s.caption)||"");
   const fill=NO_LINK_CH.includes(ch)?bioWord(p,ch):link;
   t=t.includes("{LINK}")?t.replace(/\{LINK\}/g,fill):t.replace(/\bLink in (der )?Bio\b/gi,fill)+(NO_LINK_CH.includes(ch)||!link||t.includes(link)?"":"\n\n"+link);
-  /* Google profile has no comments or DMs: drop lines that ask for the comment keyword */
-  if(ch==="gbp"&&String(p.keyword||"").trim()){const k=String(p.keyword).trim().toUpperCase();t=t.split("\n").filter(l=>!(l.toUpperCase().includes(k)&&/(kommentier|comment)/i.test(l))).join("\n")}
+  /* the comment keyword gets an answer by DM: Google profile, YouTube and LinkedIn pages can't send one, so drop those lines there */
+  if(NO_DM_CH.includes(ch)&&String(p.keyword||"").trim()){const k=String(p.keyword).trim().toUpperCase();t=t.split("\n").filter(l=>!(l.toUpperCase().includes(k)&&/(kommentier|comment)/i.test(l))).join("\n")}
   if(ch==="gbp"){t=t.replace(/\n{3,}/g,"\n\n").replace(/(^|\s)#[\p{L}\d_]+/gu,"").replace(/[ \t]+\n/g,"\n").replace(/\n{3,}/g,"\n\n").trim();if(t.length>1500)t=t.slice(0,1497)+"…"}
   if(ch==="linkedin"||ch==="facebook")t=t.trim();
-  return t.trim()}
-function channelNote(p,x,ch){return ch==="instagram"||ch==="tiktok"?"Put the link in the profile bio on the day of the post.":ch==="youtube"?"Put the link in the channel links; title from the post.":ch==="gbp"?"Google profile update: picture = cover or first slide. Button 'Book' or 'Call' with this link.":ch==="linkedin"?"Company page"+(p.linkedinProfile?" and "+p.linkedinProfile:"")+".":""}
+  return t.replace(/\n{3,}/g,"\n\n").trim()}
+function channelNote(p,x,ch){return ch==="instagram"||ch==="tiktok"?"Put the link in the profile bio on the day of the post.":ch==="youtube"?(x.format==="Carousel"?"Upload the slides as a 9:16 slideshow video (Short). ":"")+"Put the link in the channel links; title from the post.":ch==="linkedin"&&x.format==="Carousel"?"Company page"+(p.linkedinProfile?" and "+p.linkedinProfile:"")+". Upload the slides as one PDF document.":ch==="gbp"?"Google profile update: picture = cover or first slide. Button 'Book' or 'Call' with this link.":ch==="linkedin"?"Company page"+(p.linkedinProfile?" and "+p.linkedinProfile:"")+".":""}
 function verifyScripts(p,plan,weekNums,scripts,shots){
   const posts=plan.weeks.filter(w=>weekNums.includes(+w.wn)).flatMap(w=>w.posts);
   const byId=Object.fromEntries(scripts.map(s=>[s.id,s]));
