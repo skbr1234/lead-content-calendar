@@ -39,6 +39,8 @@ const DE={
   {id:"halloween",name:"Halloween",en:"Halloween",cat:"popculture",when:{fixed:[10,31]},fit:["food","retail","b2c"],imp:2,idea:"Costumes, spooky specials, kids"},
   {id:"st-martin",name:"St. Martin",en:"St Martin's Day",cat:"cultural",when:{fixed:[11,11]},fit:["food","b2c"],imp:1,idea:"Lantern walks, goose, sharing"},
   {id:"karneval-start",name:"Karnevalsauftakt 11.11.",en:"Carnival season opens",cat:"cultural",when:{fixed:[11,11]},fit:["food"],imp:1,idea:"11:11 on 11.11; big in Cologne, Düsseldorf, Mainz"},
+  {id:"winteranfang",name:"Winteranfang",en:"First day of winter",cat:"cultural",when:{fixed:[12,21]},fit:["b2c"],imp:1,approx:true,idea:"Longest night of the year; for food: late-night food, warm comfort food"},
+  {id:"ugly-sweater-day",name:"Ugly Christmas Sweater Day",en:"Ugly Christmas Sweater Day",cat:"popculture",when:{nth:[12,5,3]},fit:["food","retail"],imp:1,idea:"Fun day for the ugliest Christmas jumper: team in sweaters, ask followers to show theirs"},
   {id:"advent-1",name:"1. Advent",en:"First Sunday of Advent",cat:"cultural",when:{weekdayBefore:[12,25,0],off:-21},fit:["all"],imp:2,idea:"Christmas season starts, markets open"},
   {id:"nikolaus",name:"Nikolaus",en:"St Nicholas Day",cat:"cultural",when:{fixed:[12,6]},fit:["all"],imp:2,lead:1,idea:"A small surprise; for B2B: a short seasonal greeting"},
   {id:"advent-2",name:"2. Advent",en:"Second Sunday of Advent",cat:"cultural",when:{weekdayBefore:[12,25,0],off:-14},fit:["all"],imp:1,idea:"Christmas countdown"},
@@ -81,6 +83,8 @@ const DE={
   {id:"chinese-new-year",name:"Chinesisches Neujahr",en:"Lunar New Year",cat:"cultural",when:{dates:{"2026":"02-17","2027":"02-06","2028":"01-26","2029":"02-13"}},match:"chin|asia|wok|sushi|vietnam|thai|korea|dim sum|ramen",fit:["food","retail"],imp:1,idea:"Only if it fits your business or customers"},
   // Sports (dates vary; verify each year)
   {id:"bundesliga-start",name:"Bundesliga-Start",en:"Bundesliga season starts",cat:"sports",when:{nth:[8,5,4]},fit:["food","retail"],imp:2,approx:true,idea:"Match-day snacks and delivery (check the real fixture date)"},
+  {id:"darts-wm-start",name:"Darts-WM-Start",en:"World Darts Championship starts",cat:"sports",when:{dates:{"2026":"12-11"}},fit:["food"],imp:1,idea:"Darts nights at home start (huge on German TV until early January): snacks and food for the evening. Add next year's date."},
+  {id:"darts-wm-finale",name:"Darts-WM-Finale",en:"World Darts Championship final",cat:"sports",when:{dates:{"2027":"01-03"}},fit:["food"],imp:2,idea:"Final night of the darts world championship: food for the evening at home or with friends. Add next year's date."},
   {id:"dfb-pokal-finale",name:"DFB-Pokal-Finale",en:"German Cup final",cat:"sports",when:{nth:[5,6,-1]},fit:["food"],imp:1,approx:true,idea:"Final night: snacks and delivery (check the real date)"}
   ]
 };
