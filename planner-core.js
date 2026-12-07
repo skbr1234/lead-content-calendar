@@ -685,7 +685,7 @@ function promptFor(p,weeks,shots){
 "- Write correct, natural grammar in the post language.",
 "- Posts of type 'day' are tied to an important day. Build the post around that day and the business: one clear reason to buy, book or visit because of the day. Mention the day in the hook. Respect the 'note' field.",
 "- The post goes live on 'post_on', the day itself. Write from that moment and never describe it as a different weekday.",
-"- Every post with a 'day' (an important day) opens with a plain greeting for that day: the hook and the first line say only the greeting (for example 'Frohe Weihnachten' or 'Happy Diwali'), with no selling, problem or question. The rest of the post can follow its usual job after that.",
+"- Every post with a 'day' (an important day), except tone 'passed', opens with a plain greeting for that day: the hook and the first line say only the greeting (for example 'Frohe Weihnachten' or 'Happy Diwali'), with no selling, problem or question. The rest of the post can follow its usual job after that.",
 "- If tone is 'passed': the day has just passed. The hook and the first line say that the day is over but its spirit (or its feeling) stays, in natural words, never as if it were today. Then the post does its usual job with the call to action.",
 "- If tone is 'greeting': a warm festive greeting from the business. No offer, no discount, no opening hours. It still ends with the call to action, worded without 'today' or 'now' (for example 'Come by soon').",
 "- For religious days of a community (Ramadan, Eid, Hanukkah, Lunar New Year): a respectful greeting first; only make an offer if it fits naturally. Don't make claims about the business's link to that community unless CONFIRMED FACTS say so.",
@@ -828,7 +828,7 @@ function verifyScripts(p,plan,weekNums,scripts,shots){
       if(/\b(heute|jetzt|today|now|tonight|heute abend)\b/i.test(String(s.cta||"")))add(x.id,"error","greeting","Call to action on a closed day says 'today' or 'now'")}
     else if(x.day&&x.day.quiet){if(/(rabatt|discount|gratis|free|%|angebot|deal|sale)/i.test(all.replace(/\[[^\]]*\]/g," ")))add(x.id,"warn","quiet-day","Sales language on a quiet day ("+x.day.name+")")}
     else if(x.day&&x.day.passed&&/\b(heute ist|ist heute|frohe[nrs]? |fröhliche[nrs]? |happy |today is)/i.test(String(s.hook||"")+" "+String(s.hook_en||"")))add(x.id,"warn","passed-day","Post for a day that has passed reads as if the day is today");
-    else if(x.day&&!new RegExp(escRe(x.day.name.split(/[ /(]/)[0])+"|"+escRe((x.day.en||"").split(/[ /(]/)[0]),"i").test(all))add(x.id,"warn","day-missing","The post doesn't mention "+x.day.name);
+    else if(x.day&&!new RegExp(escRe(x.day.name.split(/[ /(-]/)[0])+"|"+escRe((x.day.en||"").split(/[ /(]/)[0]),"i").test(all))add(x.id,"warn","day-missing","The post doesn't mention "+x.day.name);
     if(needs&&!(x.day&&(x.day.quiet||x.day.greeting))&&!all.includes(needs))add(x.id,"error","cta","Comment keyword '"+needs+"' is missing");
     if(String(p.keywordReward||"").trim()&&key&&all.includes(key)){const rw=String(p.keywordReward).toLowerCase().match(/[\p{L}]{6,}/gu)||[];
       if(rw.length&&!rw.some(w=>String(s.caption).toLowerCase().includes(w)))add(x.id,"warn","cta","Asks for the comment '"+key+"' but the caption doesn't say what people get ("+String(p.keywordReward).slice(0,50)+")")}
@@ -872,7 +872,7 @@ function verifyScripts(p,plan,weekNums,scripts,shots){
       if(!n)add(x.id,"warn","format","Carousel without numbered slides");else if(n<5||n>7)add(x.id,"warn","format","Carousel has "+n+" slides (5 to 7 wanted)")}
     if(x.format==="Short video"&&!/\[[^\]]+\]/.test(s.script))add(x.id,"warn","format","Video script has no [shot] notes");
     if(x.format==="Short video"&&videoStyle(p)==="text"){const cards=(String(s.script).match(/on-screen\s*:/gi)||[]).length;if(cards<4||cards>9)add(x.id,"warn","format","Text video has "+cards+" on-screen cards (5 to 8 wanted)")}
-    else if(x.format==="Short video"&&(spoken<35||spoken>120))add(x.id,"warn","length","Video has "+spoken+" spoken words. 20 to 45 seconds is about 50 to 110 words.");
+    else if(x.format==="Short video"&&(spoken<(x.day&&x.day.greeting?25:35)||spoken>120))add(x.id,"warn","length","Video has "+spoken+" spoken words. 20 to 45 seconds is about 50 to 110 words"+(x.day&&x.day.greeting?" (a short greeting can be 15 to 20 seconds)":"")+".");
     const ph=(all.match(/\[[^\]]*\]/g)||[]).filter(b=>!/shot|szene|bild|foto|photo|clip|kamera|camera|slide|folie|on-screen|einblendung|text|close|nahaufnahme|schnitt/i.test(b));
     if(ph.length)add(x.id,"info","placeholders",ph.length+" placeholder(s) to fill in: "+ph.slice(0,3).join(" "));
   });
@@ -984,6 +984,26 @@ function clientMarkdown(p,plan,weeks,scripts,shots){
   }
   return L.join("\n")+"\n";
 }
+/* Review version (K, 2026-12-07): before anything is designed, the owner of the plan reviews only the main post of each idea,
+   in English: what it is, the hook, the script and the call to action. No channel captions, no links, no checks. */
+function reviewMarkdown(p,plan,weeks,scripts){
+  const by=Object.fromEntries((scripts||[]).map(s=>[s.id,s]));const bi=bilingual(p);
+  const wd=s=>{const d=parseISO(s);return WEEKDAYS[d.getDay()]+" "+fmtDay(d)};
+  const posts=weeks.flatMap(w=>w.posts);const first=weeks[0].start,last=weeks[weeks.length-1].end;
+  const kind=x=>x.day?(x.day.quiet?"quiet":x.day.passed?"day just passed ("+wd(x.day.date)+"), with offer":x.day.greeting?"greeting only, no offer":"with offer"):typeLabel(x.type,p);
+  const L=[];
+  L.push("# "+(p.name||"Plan")+": post ideas for review, "+fmtDay(first)+" to "+fmtDay(last)+" "+last.getFullYear());L.push("");
+  L.push(posts.length+" posts. Only the main post is shown"+(bi?", in English (the posts themselves are in "+customerLanguage(p)+")":"")+". Captions, channel versions and links are made after the ideas are approved.");L.push("");
+  L.push("| # | Post on | Day | Format | Kind |");L.push("|---|---|---|---|---|");
+  posts.forEach((x,i)=>L.push("| "+(i+1)+" | "+wd(x.date)+" | "+(x.day?(x.day.en||x.day.name)+(x.day.also&&x.day.also.length?" + "+x.day.also.join(", "):""):typeLabel(x.type,p))+" | "+x.format+" | "+kind(x)+" |"));L.push("");
+  posts.forEach((x,i)=>{const s=by[x.id];
+    L.push("## "+(i+1)+". "+wd(x.date)+": "+(x.day?(x.day.en||x.day.name):typeLabel(x.type,p))+" ("+x.format+")");L.push("");
+    if(!s){L.push("_No script yet._");L.push("");return}
+    L.push("**Hook:** "+(bi?(s.hook_en||s.hook)+" _("+s.hook+")_":s.hook));L.push("");
+    String(bi?(s.script_en||s.script):s.script).split("\n").filter(t=>t.trim()).forEach(t=>L.push("- "+t.trim()));L.push("");
+    L.push("**Call to action:** "+(bi?(s.cta_en||s.cta):s.cta));L.push("")});
+  return L.join("\n");
+}
 function reportMarkdown(p,plan,weeks,scripts,checks,shots){
   const by=Object.fromEntries((scripts||[]).map(s=>[s.id,s]));const bi=bilingual(p);
   const wd=s=>{const d=parseISO(s);return WEEKDAYS[d.getDay()]+" "+fmtDay(d)};
@@ -1056,6 +1076,6 @@ function planToJSON(p,plan,only){
 }
 return {channelCaption,channelNote,NO_LINK_CH,typeLabel,noOffer,isFormal,videoStyle,mediaMode,MONTHS,TYPES,TKEYS,CHANNELS,PRESETS,TYPE_DEFAULTS,PRESET_TYPE,FIELDS,CH_ROLE,
   nextMonday,iso,parseISO,fmtDay,clamp,consideration,archetype,channelWeight,buildPlan,flags,
-  promptFor,briefsFor,parseScripts,verifyScripts,verifyPlan,planToJSON,lang,bilingual,customerLanguage,mainCta,AI_GUARD,AI_LIMITS,limitProfile,profilePromptFor,clientMarkdown,carouselShare,selectWeeks,reportMarkdown,postTime,shotPromptFor,parseShots,verifyShots,trackLink,isoWeek,needsInput,closedDateSet,isClosed,
+  promptFor,briefsFor,parseScripts,verifyScripts,verifyPlan,planToJSON,lang,bilingual,customerLanguage,mainCta,AI_GUARD,AI_LIMITS,limitProfile,profilePromptFor,clientMarkdown,reviewMarkdown,carouselShare,selectWeeks,reportMarkdown,postTime,shotPromptFor,parseShots,verifyShots,trackLink,isoWeek,needsInput,closedDateSet,isClosed,
   registerCountry,countryData,countries,easterSunday,resolveDay,daysForYear,planDays,closedDays,WEEKDAYS};
 });
