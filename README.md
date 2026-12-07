@@ -96,6 +96,7 @@ Tested on a burger shop (BUNS 069) and an architecture office (B2B and private c
 - `audiences`: target groups, most important first (weights n, n-1, …). `"Label | https://own-site/page"` sends that group's posts to its own landing page. Each post says who it is for.
 - `projects` (`"Name | place, year | key facts | picture"`) and `reviews` (`"Name: quote"`): the only projects and reviews posts may show. Proof posts alternate between them.
   - Add `Seite: https://...` (or `Page: https://...`) as a part of a project line: posts about that project then link to its own page, with the usual UTM tags.
+  - `dayPosts`: `"inside"` (default) counts important-day posts inside the weekly total; `"extra"` adds them on top, with no merging of days in a row.
   - `projectYears`: project years are left out of posts by default, because an old year makes the work look dated. Set `"show"` to keep them.
 - `rules`: extra content rules (e.g. professional advertising rules). They go into every prompt, and `verify` flags superlatives, guarantees and price claims.
 - `formal`: German "Sie" (default for B2B and professional). `verify` flags "du".

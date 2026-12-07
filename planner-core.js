@@ -89,7 +89,7 @@ const TYPE_DEFAULTS={
   other:{}
 };
 const PRESET_TYPE={food:"food",it:"it",interior:"design",clinic:"clinic",trades:"trades"};
-const FIELDS=["type","name","what","audience","scope","location","ticket","currency","freq","cycle","ideal","offer","lead","dest","prefix","keyword","keywordReward","questions","facts","events","capacity","start","language","country","closedDays","closedDates","mode","unconfirmed","postTime","utmTag","cta","carouselShare","services","audiences","rules","media","videoStyle","formal","formats","postDays","projects","reviews","offerShare","offerFor","offerLink","assets","linkedinProfile","goal","projectYears"];
+const FIELDS=["type","name","what","audience","scope","location","ticket","currency","freq","cycle","ideal","offer","lead","dest","prefix","keyword","keywordReward","questions","facts","events","capacity","start","language","country","closedDays","closedDates","mode","unconfirmed","postTime","utmTag","cta","carouselShare","services","audiences","rules","media","videoStyle","formal","formats","postDays","projects","reviews","offerShare","offerFor","offerLink","assets","linkedinProfile","goal","projectYears","dayPosts"];
 
 function nextMonday(){const d=new Date();d.setHours(0,0,0,0);const add=(8-d.getDay())%7||7;d.setDate(d.getDate()+add);return iso(d)}
 function iso(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
@@ -331,7 +331,10 @@ function buildPlan(p){
     let wkDays=dayList.filter(x=>x.postDate>=d&&x.postDate<=end&&!usedDays.has(x.id+iso(x.date)));
     if(mode==="growth")wkDays=[];
     let dropped=[];
-    if(mode==="both"){
+    /* profile dayPosts:"extra" (K, 2026-12-07): important-day posts come on top of the weekly total, none is merged or dropped */
+    const extraDays=String(p.dayPosts||"").toLowerCase()==="extra";
+    if(mode==="both"&&extraDays)wkDays=wkDays.filter(x=>!x.quiet);
+    else if(mode==="both"){
       wkDays=wkDays.filter(x=>!x.quiet);
       /* B2B only (K, 2026-12-02): holiday posts on days next to each other (Christmas Eve and Christmas Day) become one,
          and the free slot goes to a lead post. Consumer businesses such as restaurants keep every holiday post. */
@@ -349,7 +352,7 @@ function buildPlan(p){
       wkDays=ranked.slice(0,room).sort((a,b)=>a.postDate-b.postDate);
     }
     wkDays.forEach(x=>usedDays.add(x.id+iso(x.date)));
-    const growthCount=mode==="days"?0:mode==="both"?Math.max(0,count-wkDays.length):count;
+    const growthCount=mode==="days"?0:mode==="both"&&!extraDays?Math.max(0,count-wkDays.length):count;
     // weights for this week
     const w={...mix};
     if(peak){w.offer*=1.7;w.proof*=1.1;w.problem*=.8}
