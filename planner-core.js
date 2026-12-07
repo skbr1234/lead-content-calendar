@@ -480,6 +480,12 @@ function buildPlan(p){
   const totals={};TKEYS.forEach(k=>totals[k]=0);weeks.forEach(w=>w.posts.forEach(x=>totals[x.type]++));
   const total=weeks.reduce((s,w)=>s+w.count,0);
   totals.day=weeks.reduce((s,w)=>s+w.posts.filter(x=>x.type==="day").length,0);
+  /* K (2026-12-07): day posts must not all repeat the same message. Each day post gets its own service,
+     the ones lead posts use least first, so every greeting leads to something different. */
+  {const svc=serviceList(p),all=weeks.flatMap(w=>w.posts),use={};svc.forEach(s=>use[s]=0);
+    all.forEach(x=>{if(!x.day&&x.service in use)use[x.service]++});
+    const order=svc.slice().sort((a,b)=>use[a]-use[b]||svc.indexOf(a)-svc.indexOf(b));
+    if(order.length)all.filter(x=>x.day&&!x.service&&!x.day.quiet).forEach((x,k)=>{x.dayService=order[k%order.length]})}
   return{c,rec,cap,n,mix,weeks,months,totals,total,chOrder,arch:archetype(c,p),mode,days:dayList,noPromo:somber};
 }
 const LANG={
@@ -611,7 +617,7 @@ function briefsFor(p,weeks){
   return weeks.flatMap(w=>w.posts.map(x=>({id:x.id,week:w.wn,dates:fmtDay(w.start)+"-"+fmtDay(w.end),season:w.season,event:w.events.map(e=>e.label).join(", ")||undefined,
     type:x.type,type_job:x.type==="offer"&&noOffer(p)?"Invites the first step (the call to action) directly":TYPES[x.type].job,format:x.format,channel:CHANNELS[x.primary],
     channels:[x.primary,...x.also].map(c=>CHANNELS[c]),speak_to:x.speakTo||undefined,service:x.service||undefined,project:projectForPrompt(p,x.project)||undefined,review:x.review||undefined,topic:x.topic,cta:x.cta,post_on:x.date?WD_LONG[parseISO(x.date).getDay()]+" "+x.date:undefined,
-    ...(x.day?{day:x.day.label||x.day.name,day_idea:x.day.idea||undefined,also_that_day:x.day.also.length?x.day.also:undefined,
+    ...(x.day?{day:x.day.label||x.day.name,day_idea:x.day.idea||undefined,also_that_day:x.day.also.length?x.day.also:undefined,day_service:x.dayService||undefined,
       tone:x.day.quiet?"quiet":x.day.greeting?"greeting":"normal",
       note:[x.day.greeting?"Festive greeting: no offer, no discount. Do not mention opening hours, or whether the business is open or closed. End with the call to action without 'today' or 'now'.":"",
         !x.day.closedOnDay&&x.day.closed==="most"?"Public holiday: do not mention opening hours or whether the business is open that day.":"",
@@ -674,6 +680,9 @@ function promptFor(p,weeks,shots){
 "- Posts of type 'day' are tied to an important day. Build the post around that day and the business: one clear reason to buy, book or visit because of the day. Mention the day in the hook. Respect the 'note' field.",
 "- The post goes live on 'post_on', the day itself. Write from that moment and never describe it as a different weekday.",
 "- Every post with a 'day' (an important day) opens with a plain greeting for that day: the hook and the first line say only the greeting (for example 'Frohe Weihnachten' or 'Happy Diwali'), with no selling, problem or question. The rest of the post can follow its usual job after that.",
+"- A 'day' post with 'also_that_day' covers those days too: its greeting names each of them (for example 'Guten Rutsch und ein frohes neues Jahr'), so no separate post is needed.",
+"- A 'day' post with 'day_service': after the greeting, link the day to that one service in one or two sentences, using only CONFIRMED FACTS that belong to it. Do not use facts of other services, so the month's day posts don't repeat each other.",
+"- 'day' posts never contain [placeholders] and never give year-in-review numbers (projects this year, applications filed) unless CONFIRMED FACTS list them. If a fact is missing, leave the line out.",
 "- If tone is 'greeting': a warm festive greeting from the business. No offer, no discount, no opening hours. It still ends with the call to action, worded without 'today' or 'now' (for example 'Come by soon').",
 "- For religious days of a community (Ramadan, Eid, Hanukkah, Lunar New Year): a respectful greeting first; only make an offer if it fits naturally. Don't make claims about the business's link to that community unless CONFIRMED FACTS say so.",
 "- Only state facts from CONFIRMED FACTS. Never invent prices, numbers, times, delivery areas, ingredients, certifications (such as halal or vegan), awards, client names or reviews. Where any other fact, review or photo is needed, write a placeholder in [square brackets] for the business to fill in.",
