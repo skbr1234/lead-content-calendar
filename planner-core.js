@@ -231,7 +231,7 @@ function daysForYear(code,year,p){
   p=p||{};const data=countryData(code);if(!data)return[];
   return data.days.map(day=>{
     const date=resolveDay(day.when,year);
-    return{id:day.id,date,name:day.name,en:day.en,cat:day.cat,imp:day.imp||1,mood:day.mood==="somber"||day.quiet?"somber":"celebratory",quiet:day.mood==="somber"||!!day.quiet,closed:day.closed||"",
+    return{id:day.id,group:day.group||"",date,name:day.name,en:day.en,cat:day.cat,imp:day.imp||1,mood:day.mood==="somber"||day.quiet?"somber":"celebratory",quiet:day.mood==="somber"||!!day.quiet,closed:day.closed||"",
       lead:day.lead||0,approx:!!day.approx,idea:ideaFor(day.idea,p),note:day.note||"",
       match:day.match||"",fits:dayFits(day,p),applies:p.type||p.audience?dayFits(day,p):true};
   }).filter(x=>x.date).sort((a,b)=>a.date-b.date);
@@ -248,7 +248,7 @@ function planDays(p,from,to){
   const byDate={};
   // religious days of a community get their own post: mixing "Ramadan Kareem" into a carnival post reads badly
   out.forEach(x=>{const k=iso(x.date)+(x.cat==="religious"?"-rel":"");(byDate[k]=byDate[k]||[]).push(x)});
-  const merged=Object.entries(byDate).map(([k,list])=>{
+  let merged=Object.entries(byDate).map(([k,list])=>{
     list.sort((a,b)=>(b.imp-a.imp)||((b.own?0:1)-(a.own?0:1)));
     // the country entry wins over an own event with the same date (same day, better data)
     const main=list[0];const rest=list.slice(1).filter(x=>x.name.toLowerCase()!==main.name.toLowerCase()&&!(x.own&&!main.own));
@@ -262,6 +262,16 @@ function planDays(p,from,to){
     return{...main,also:rest.map(x=>x.name),imp:Math.max(...list.map(x=>x.imp)),quiet:list.some(x=>x.quiet&&x.imp>=main.imp)||main.quiet,
       lead:0,postDate:post,closedOnDay,greeting:closedOnDay};
   }).filter(Boolean);
+  /* B2B only (K, 2026-12-07): days of one season (group, e.g. Christmas Eve + Christmas Day, New Year's Eve + New Year's Day)
+     that fall within 3 days of each other become ONE post. It goes out on the most important day (earliest on a tie)
+     and its greeting covers the other days too (also_that_day), so the day is addressed without posts back to back.
+     Consumer businesses such as restaurants keep every day. */
+  if(p.audience==="b2b"){const gone=new Set();
+    merged.filter(x=>x.group).sort((a,b)=>a.date-b.date).forEach(x=>{if(gone.has(x))return;
+      const mates=merged.filter(y=>y!==x&&!gone.has(y)&&y.group===x.group&&Math.abs(y.date-x.date)<=3*864e5);if(!mates.length)return;
+      const all=[x,...mates];const keep=all.slice().sort((a,b)=>b.imp-a.imp||a.date-b.date)[0];
+      all.filter(y=>y!==keep).forEach(y=>{gone.add(y);keep.also=[...keep.also,y.name,...y.also]})});
+    merged=merged.filter(x=>!gone.has(x))}
   return merged.filter(x=>x&&x.date>=from&&x.date<=to).sort((a,b)=>a.postDate-b.postDate||b.imp-a.imp);
 }
 function slug(s){return String(s||"").replace(/['’]/g,"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/ß/g,"ss").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40)}

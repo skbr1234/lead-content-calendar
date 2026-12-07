@@ -9,7 +9,7 @@ const DE={
   code:"DE",name:"Deutschland",en:"Germany",language:"Deutsch",
   days:[
   // Public holidays
-  {id:"neujahr",name:"Neujahr",en:"New Year's Day",cat:"public",when:{fixed:[1,1]},fit:["all"],imp:3,closed:"most",idea:"New year, fresh start; for food: the hangover meal"},
+  {id:"neujahr",group:"newyear",name:"Neujahr",en:"New Year's Day",cat:"public",when:{fixed:[1,1]},fit:["all"],imp:3,closed:"most",idea:"New year, fresh start; for food: the hangover meal"},
   {id:"karfreitag",name:"Karfreitag",en:"Good Friday",cat:"public",when:{easter:-2},fit:["all"],imp:2,mood:"somber",closed:"most",idea:"Silent holiday: no party or sales tone. Opening hours only, or skip"},
   {id:"ostersonntag",name:"Ostersonntag",en:"Easter Sunday",cat:"religious",when:{easter:0},fit:["all"],imp:3,closed:"most",idea:"Easter greetings, family time, Easter specials"},
   {id:"ostermontag",name:"Ostermontag",en:"Easter Monday",cat:"public",when:{easter:1},fit:["b2c"],imp:2,closed:"most",idea:"Long weekend, lazy day, no cooking"},
@@ -18,8 +18,8 @@ const DE={
   {id:"pfingstsonntag",name:"Pfingstsonntag",en:"Whit Sunday",cat:"religious",when:{easter:49},fit:["b2c"],imp:1,closed:"most",idea:"Long weekend"},
   {id:"pfingstmontag",name:"Pfingstmontag",en:"Whit Monday",cat:"public",when:{easter:50},fit:["b2c"],imp:2,closed:"most",idea:"Long weekend, day trips"},
   {id:"einheit",name:"Tag der Deutschen Einheit",en:"German Unity Day",cat:"public",when:{fixed:[10,3]},fit:["all"],imp:2,closed:"most",idea:"Day off; keep it light and local"},
-  {id:"weihnachten-1",name:"1. Weihnachtstag",en:"Christmas Day",cat:"public",when:{fixed:[12,25]},fit:["all"],imp:3,closed:"most",idea:"Christmas greetings, thank customers"},
-  {id:"weihnachten-2",name:"2. Weihnachtstag",en:"Boxing Day",cat:"public",when:{fixed:[12,26]},fit:["b2c"],imp:2,closed:"most",idea:"Too much family food: something different"},
+  {id:"weihnachten-1",group:"christmas",name:"1. Weihnachtstag",en:"Christmas Day",cat:"public",when:{fixed:[12,25]},fit:["all"],imp:3,closed:"most",idea:"Christmas greetings, thank customers"},
+  {id:"weihnachten-2",group:"christmas",name:"2. Weihnachtstag",en:"Boxing Day",cat:"public",when:{fixed:[12,26]},fit:["b2c"],imp:2,closed:"most",idea:"Too much family food: something different"},
   {id:"frauentag",name:"Internationaler Frauentag",en:"International Women's Day",cat:"awareness",when:{fixed:[3,8]},fit:["all"],imp:2,idea:"Show the women in your team or customers."},
   {id:"weltkindertag",name:"Weltkindertag",en:"World Children's Day",cat:"awareness",when:{fixed:[9,20]},fit:["b2c"],imp:1,idea:"Family offer, kids' menu"},
   // Cultural and seasonal
@@ -44,8 +44,8 @@ const DE={
   {id:"advent-2",name:"2. Advent",en:"Second Sunday of Advent",cat:"cultural",when:{weekdayBefore:[12,25,0],off:-14},fit:["all"],imp:1,idea:"Christmas countdown"},
   {id:"advent-3",name:"3. Advent",en:"Third Sunday of Advent",cat:"cultural",when:{weekdayBefore:[12,25,0],off:-7},fit:["all"],imp:1,idea:"Christmas countdown, gift deadline"},
   {id:"advent-4",name:"4. Advent",en:"Fourth Sunday of Advent",cat:"cultural",when:{weekdayBefore:[12,25,0]},fit:["all"],imp:1,idea:"Last weekend before Christmas"},
-  {id:"heiligabend",name:"Heiligabend",en:"Christmas Eve",cat:"cultural",when:{fixed:[12,24]},fit:["all"],imp:3,lead:2,closed:"some",idea:"Christmas greetings, thank customers and partners for the year; for retail: shops close around 14:00"},
-  {id:"silvester",name:"Silvester",en:"New Year's Eve",cat:"cultural",when:{fixed:[12,31]},fit:["all"],imp:3,lead:2,idea:"Look back on the year and thank people; for food and retail: party at home, pre-orders, last chance of the year"},
+  {id:"heiligabend",group:"christmas",name:"Heiligabend",en:"Christmas Eve",cat:"cultural",when:{fixed:[12,24]},fit:["all"],imp:3,lead:2,closed:"some",idea:"Christmas greetings, thank customers and partners for the year; for retail: shops close around 14:00"},
+  {id:"silvester",group:"newyear",name:"Silvester",en:"New Year's Eve",cat:"cultural",when:{fixed:[12,31]},fit:["all"],imp:3,lead:2,idea:"Look back on the year and thank people; for food and retail: party at home, pre-orders, last chance of the year"},
   // Shopping and business
   {id:"black-friday",name:"Black Friday",en:"Black Friday",cat:"shopping",when:{nth:[11,4,4],off:1},fit:["retail","food","b2c","it"],imp:3,lead:3,idea:"Biggest discount day; Black Week deals"},
   {id:"cyber-monday",name:"Cyber Monday",en:"Cyber Monday",cat:"shopping",when:{nth:[11,4,4],off:4},fit:["retail","it"],imp:2,idea:"Online deals"},
